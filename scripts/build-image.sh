@@ -144,5 +144,22 @@ put "$WORK/mediacodec.merged" $SECCOMP/mediacodec.policy 644 0 \
     u:object_r:system_seccomp_policy_file:s0 > "$WORK/seccomp.cmds"
 debugfs -w -f "$WORK/seccomp.cmds" "$OUT" > /dev/null 2>&1
 
+# Android 11's framework compatibility matrix for O-MR1 vendors (level 2)
+# requires CONFIG_DEVMEM=n, but the panel's Rockchip kernel has it enabled.
+# That single mismatch fails the VINTF check, which shows "There's an
+# internal problem with your device" on every boot. Drop the requirement.
+MATRIX=/etc/vintf/compatibility_matrix.2.xml
+debugfs -R "dump $MATRIX $WORK/matrix.xml" "$OUT" > /dev/null 2>&1
+python3 -I - "$WORK/matrix.xml" <<'EOF'
+import re, sys
+text = open(sys.argv[1]).read()
+text, n = re.subn(r"\n[ \t]*<config>\s*<key>CONFIG_DEVMEM</key>.*?</config>", "", text, flags=re.S)
+if n == 0:
+    sys.exit("error: no CONFIG_DEVMEM requirement found in compatibility matrix")
+open(sys.argv[1], "w").write(text)
+EOF
+put "$WORK/matrix.xml" $MATRIX 644 0 > "$WORK/matrix.cmds"
+debugfs -w -f "$WORK/matrix.cmds" "$OUT" > /dev/null 2>&1
+
 e2fsck -fn "$OUT"
 sha256sum "$OUT"
