@@ -92,9 +92,12 @@ fi
 
 # Carry over the panel-specific boot script and its helper. The ramdisk's
 # init.rk3326.rc starts /system/bin/rootsudaemon.sh as "rootservice" on boot.
+# nspanel.rc reports mains power to the battery service (nspanel-battery.sh).
 {
     put "$OVERLAY/bin/rootsudaemon.sh" /bin/rootsudaemon.sh 755 2000
     put "$WORK/clean_vendor_storage" /bin/clean_vendor_storage 755 2000
+    put "$OVERLAY/bin/nspanel-battery.sh" /bin/nspanel-battery.sh 755 2000
+    put "$OVERLAY/etc/init/nspanel.rc" /etc/init/nspanel.rc 644 0
 } > "$WORK/add.cmds"
 debugfs -w -f "$WORK/add.cmds" "$OUT" > /dev/null 2>&1
 

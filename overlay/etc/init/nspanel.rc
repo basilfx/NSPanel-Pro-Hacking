@@ -1,0 +1,13 @@
+# Sonoff NSPanel Pro Gen 1 (86P) fixes for the Android 11 GSI.
+
+# The 8.1 init refuses services without an explicit SELinux domain, even in
+# permissive mode (the ramdisk's rootservice uses seclabel u:r:init:s0).
+service nspanel_battery /system/bin/nspanel-battery.sh
+    user root
+    group root
+    disabled
+    oneshot
+    seclabel u:r:su:s0
+
+on boot
+    start nspanel_battery
