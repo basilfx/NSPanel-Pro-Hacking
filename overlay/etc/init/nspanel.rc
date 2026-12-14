@@ -1,5 +1,12 @@
 # Sonoff NSPanel Pro Gen 1 (86P) fixes for the Android 11 GSI.
 
+# The panel has no /dev/ion (no ION node in its device tree), and Android 11's
+# Codec2 software codecs crash in C2AllocatorIon when it is missing. That took
+# down system_server on the first sound it played. Make Codec2 use ashmem
+# (BLOB) buffers instead: BUFFERQUEUE (1 << 0x12) | BLOB (1 << 0x13).
+on init
+    setprop debug.stagefright.c2-poolmask 786432
+
 # The 8.1 init refuses services without an explicit SELinux domain, even in
 # permissive mode (the ramdisk's rootservice uses seclabel u:r:init:s0).
 service nspanel_battery /system/bin/nspanel-battery.sh

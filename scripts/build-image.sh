@@ -121,5 +121,28 @@ fi
 } > "$WORK/adbd.cmds"
 debugfs -w -f "$WORK/adbd.cmds" "$OUT" > /dev/null 2>&1
 
+# The vendor's 8.1 OMX service (hardware video codecs) loads
+# /system/etc/seccomp_policy/mediacodec.policy, but its old minijail cannot
+# parse Android 11's @include lines, so it aborts in a loop. It must run: the
+# vendor manifest declares IOmx/IOmxStore, so without it every media client
+# (including system_server) waits for it forever. Inline the included
+# policies, keeping the first rule for each syscall. (nspanel.rc also keeps
+# Codec2 off the missing /dev/ion, which is what crashed system_server once
+# media worked.)
+SECCOMP=/etc/seccomp_policy
+for f in mediacodec.policy crash_dump.arm.policy code_coverage.arm.policy; do
+    debugfs -R "dump $SECCOMP/$f $WORK/$f" "$OUT" > /dev/null 2>&1
+done
+awk -F: '/^[[:space:]]*(#|$)/ || /^@include/ { next } !seen[$1]++' \
+    "$WORK/mediacodec.policy" "$WORK/crash_dump.arm.policy" \
+    "$WORK/code_coverage.arm.policy" > "$WORK/mediacodec.merged"
+if grep -q '@include' "$WORK/mediacodec.merged" || [ ! -s "$WORK/mediacodec.merged" ]; then
+    echo "error: could not inline mediacodec.policy" >&2
+    exit 1
+fi
+put "$WORK/mediacodec.merged" $SECCOMP/mediacodec.policy 644 0 \
+    u:object_r:system_seccomp_policy_file:s0 > "$WORK/seccomp.cmds"
+debugfs -w -f "$WORK/seccomp.cmds" "$OUT" > /dev/null 2>&1
+
 e2fsck -fn "$OUT"
 sha256sum "$OUT"
