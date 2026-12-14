@@ -50,6 +50,30 @@ REMOVE=(
     /system_ext/apex/com.android.vndk.v26
     /system_ext/apex/com.android.vndk.v28
 )
+
+# Apps a wall panel without a modem, camera, NFC or printer has no use for.
+# The telephony framework itself (TeleService, Telecom, TelephonyProvider,
+# CarrierConfig) stays: Android 11 assumes it exists, even on Wi-Fi tablets.
+REMOVE+=(
+    # Telephony and SMS
+    /product/priv-app/Dialer /product/app/messaging /product/priv-app/Contacts
+    /system_ext/app/WAPPushManager /system_ext/priv-app/EmergencyInfo
+    /priv-app/MmsService /priv-app/CellBroadcastLegacyApp /priv-app/CallLogBackup
+    /priv-app/ONS /app/CarrierDefaultApp /app/SimAppDialog /app/Stk
+    /app/PresencePolling /app/RcsService
+    # Camera and media
+    /product/app/Camera2 /product/app/Gallery2 /product/app/Music /priv-app/MusicFX
+    # NFC
+    /app/NfcNci /priv-app/Tag /app/SecureElement
+    # Printing
+    /app/PrintSpooler /priv-app/BuiltInPrintService /app/PrintRecommendationService
+    # Screensavers, wallpapers, demo
+    /app/BasicDreams /product/app/PhotoTable /app/LiveWallpapersPicker /app/EasterEgg
+    # Other
+    /product/app/QuickSearchBox /product/app/Calendar /product/app/DeskClock
+    /product/app/Browser2 /app/BookmarkProvider /app/PartnerBookmarksProvider
+    /app/SafetyRegulatoryInfo /app/Traceur /priv-app/DynamicSystemInstallationService
+)
 for d in "${REMOVE[@]}"; do
     if ! debugfs -R "stat $d" "$OUT" 2>/dev/null | grep -q 'Type: directory'; then
         echo "error: $d not found in $GSI" >&2
