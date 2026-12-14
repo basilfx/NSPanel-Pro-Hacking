@@ -1,0 +1,6 @@
+# Firmware images
+*.img
+*.img.xz
+
+# Backups made with backup-panel.sh
+backup/
