@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+
+# Build an Android 11 system image for the Sonoff NSPanel Pro (Gen 1).
+#
+# Usage: build-image.sh <gsi.img> <backup-dir> <out.img>
+#
+#   gsi.img     phh-treble v313 system-roar-arm64-aonly-vanilla.img,
+#               decompressed
+#   backup-dir  backup made with backup-panel.sh, from which a few files of
+#               the stock firmware are taken (partitions/system.img)
+#   out.img     raw ext4 image, exactly the size of the system partition
+#
+# Needs e2fsprogs (debugfs, e2fsck, resize2fs) and python3, but no root.
+
+set -euo pipefail
+
+usage="usage: build-image.sh <gsi.img> <backup-dir> <out.img>"
+GSI=${1:?$usage}
+BACKUP=${2:?$usage}
+OUT=${3:?$usage}
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+OVERLAY=$HERE/../overlay
+STOCK_SYSTEM=$BACKUP/partitions/system.img
+GSI_SHA256=36ab2cb8c89a475b0320ba48013dcd2233730f06ded8c8256532c8c1ceafb32a
+PARTITION_BYTES=1610612736  # system partition (mmcblk1p11, 1.5 GiB)
+LABEL='u:object_r:system_file:s0'
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+for f in "$GSI" "$STOCK_SYSTEM"; do
+    if [ ! -f "$f" ]; then
+        echo "error: $f not found" >&2
+        exit 1
+    fi
+done
+if [ "$(sha256sum "$GSI" | cut -d' ' -f1)" != "$GSI_SHA256" ]; then
+    echo "error: $GSI is not the decompressed phh-treble v313" \
+        "system-roar-arm64-aonly-vanilla.img" >&2
+    exit 1
+fi
+
+cp --sparse=always "$GSI" "$OUT"
+
+# The panel's vendor declares VNDK 27 (init_27_0 in nonplat_sepolicy.cil), so
+# the v26 and v28 VNDK APEXes are dead weight; dropping them makes it fit.
+REMOVE=(
+    /system_ext/apex/com.android.vndk.v26
+    /system_ext/apex/com.android.vndk.v28
+)
+for d in "${REMOVE[@]}"; do
+    if ! debugfs -R "stat $d" "$OUT" 2>/dev/null | grep -q 'Type: directory'; then
+        echo "error: $d not found in $GSI" >&2
+        exit 1
+    fi
+done
+python3 -I "$HERE/debugfs_rmtree.py" "$OUT" "${REMOVE[@]}" > "$WORK/rm.cmds"
+debugfs -w -f "$WORK/rm.cmds" "$OUT" > /dev/null 2>&1
+e2fsck -fy "$OUT" > /dev/null || [ $? -le 1 ]
+resize2fs -M "$OUT" > /dev/null 2>&1
+
+USED=$(stat -c %s "$OUT")
+if [ "$USED" -gt "$PARTITION_BYTES" ]; then
+    echo "error: minimised image is $USED bytes, partition is $PARTITION_BYTES" >&2
+    exit 1
+fi
+
+# Grow the filesystem to fill the partition so there is room to work.
+truncate -s "$PARTITION_BYTES" "$OUT"
+resize2fs "$OUT" > /dev/null 2>&1
+
+# put <src> <dest> <mode> <gid> [label]: debugfs commands that replace <dest>
+# in the image with <src>, owned by root:<gid> and labelled <label>.
+put() {
+    echo "rm $2"
+    echo "write $1 $2"
+    echo "set_inode_field $2 mode 0100$3"
+    echo "set_inode_field $2 uid 0"
+    echo "set_inode_field $2 gid $4"
+    echo "ea_set $2 security.selinux ${5:-$LABEL}"
+}
+
+# A file of the stock firmware that the image needs. It is taken from the
+# panel's own backup instead of being distributed with this repository.
+debugfs -R "dump /bin/clean_vendor_storage $WORK/clean_vendor_storage" \
+    "$STOCK_SYSTEM" > /dev/null 2>&1
+if [ ! -s "$WORK/clean_vendor_storage" ]; then
+    echo "error: clean_vendor_storage not found in the stock firmware in" \
+        "$BACKUP" >&2
+    exit 1
+fi
+
+# Carry over the panel-specific boot script and its helper. The ramdisk's
+# init.rk3326.rc starts /system/bin/rootsudaemon.sh as "rootservice" on boot.
+{
+    put "$OVERLAY/bin/rootsudaemon.sh" /bin/rootsudaemon.sh 755 2000
+    put "$WORK/clean_vendor_storage" /bin/clean_vendor_storage 755 2000
+} > "$WORK/add.cmds"
+debugfs -w -f "$WORK/add.cmds" "$OUT" > /dev/null 2>&1
+
+# Fix adbd start order. phh starts adbd_apex at early-fs, but this panel's
+# init.rk30board.usb.rc only mounts /dev/usb-ffs/adb at boot, and Android 11's
+# adbd only looks for the USB endpoint at startup, so neither USB nor TCP adb
+# came up. Instead let the ramdisk's own "adbd" service (started by
+# init.usb.configfs.rc once the gadget is ready) run the APEX binary through a
+# /system/bin/adbd symlink, and stop phh from starting a second instance.
+debugfs -R "dump /etc/init/apex-setup.rc $WORK/apex-setup.rc" "$OUT" > /dev/null 2>&1
+sed -i -e 's/^    start adbd_apex$/    # start adbd_apex  (ramdisk adbd service is used instead)/' \
+       -e 's/^    restart adbd_apex$/    # restart adbd_apex  (see above)/' "$WORK/apex-setup.rc"
+if grep -qE '^\s+(re)?start adbd_apex' "$WORK/apex-setup.rc"; then
+    echo "error: could not disable adbd_apex in apex-setup.rc" >&2
+    exit 1
+fi
+{
+    put "$WORK/apex-setup.rc" /etc/init/apex-setup.rc 644 0
+    echo "symlink /bin/adbd /apex/com.android.adbd/bin/adbd"
+    echo "ea_set /bin/adbd security.selinux $LABEL"
+} > "$WORK/adbd.cmds"
+debugfs -w -f "$WORK/adbd.cmds" "$OUT" > /dev/null 2>&1
+
+e2fsck -fn "$OUT"
+sha256sum "$OUT"
