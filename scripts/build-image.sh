@@ -121,6 +121,29 @@ fi
 } > "$WORK/adbd.cmds"
 debugfs -w -f "$WORK/adbd.cmds" "$OUT" > /dev/null 2>&1
 
+# Services the 8.1 init cannot run. Its user table is compiled in and predates
+# gpu_service, incidentd and llkd, so init aborts them before exec and they
+# crash-loop every few seconds, together with phh's OnePlus alert-slider
+# helper (not oneshot, exits at once). Give gpuservice its numeric uid
+# (AID_GPU_SERVICE) and drop the others, which a wall panel has no use for.
+debugfs -R "dump /etc/init/gpuservice.rc $WORK/gpuservice.rc" "$OUT" > /dev/null 2>&1
+sed -i 's/^\([[:space:]]*user\) gpu_service$/\1 1072/' "$WORK/gpuservice.rc"
+if ! grep -qE '^[[:space:]]*user 1072$' "$WORK/gpuservice.rc"; then
+    echo "error: could not set gpuservice uid" >&2
+    exit 1
+fi
+{
+    put "$WORK/gpuservice.rc" /etc/init/gpuservice.rc 644 0
+    for rc in incidentd.rc llkd.rc oplus-alert-slider.rc; do
+        if ! debugfs -R "stat /etc/init/$rc" "$OUT" 2>/dev/null | grep -q 'Type: regular'; then
+            echo "error: /etc/init/$rc not found" >&2
+            exit 1
+        fi
+        echo "rm /etc/init/$rc"
+    done
+} > "$WORK/services.cmds"
+debugfs -w -f "$WORK/services.cmds" "$OUT" > /dev/null 2>&1
+
 # The vendor's 8.1 OMX service (hardware video codecs) loads
 # /system/etc/seccomp_policy/mediacodec.policy, but its old minijail cannot
 # parse Android 11's @include lines, so it aborts in a loop. It must run: the
