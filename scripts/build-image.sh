@@ -98,5 +98,25 @@ fi
 } > "$WORK/add.cmds"
 debugfs -w -f "$WORK/add.cmds" "$OUT" > /dev/null 2>&1
 
+# Fix adbd start order. phh starts adbd_apex at early-fs, but this panel's
+# init.rk30board.usb.rc only mounts /dev/usb-ffs/adb at boot, and Android 11's
+# adbd only looks for the USB endpoint at startup, so neither USB nor TCP adb
+# came up. Instead let the ramdisk's own "adbd" service (started by
+# init.usb.configfs.rc once the gadget is ready) run the APEX binary through a
+# /system/bin/adbd symlink, and stop phh from starting a second instance.
+debugfs -R "dump /etc/init/apex-setup.rc $WORK/apex-setup.rc" "$OUT" > /dev/null 2>&1
+sed -i -e 's/^    start adbd_apex$/    # start adbd_apex  (ramdisk adbd service is used instead)/' \
+       -e 's/^    restart adbd_apex$/    # restart adbd_apex  (see above)/' "$WORK/apex-setup.rc"
+if grep -qE '^\s+(re)?start adbd_apex' "$WORK/apex-setup.rc"; then
+    echo "error: could not disable adbd_apex in apex-setup.rc" >&2
+    exit 1
+fi
+{
+    put "$WORK/apex-setup.rc" /etc/init/apex-setup.rc 644 0
+    echo "symlink /bin/adbd /apex/com.android.adbd/bin/adbd"
+    echo "ea_set /bin/adbd security.selinux $LABEL"
+} > "$WORK/adbd.cmds"
+debugfs -w -f "$WORK/adbd.cmds" "$OUT" > /dev/null 2>&1
+
 e2fsck -fn "$OUT"
 sha256sum "$OUT"
