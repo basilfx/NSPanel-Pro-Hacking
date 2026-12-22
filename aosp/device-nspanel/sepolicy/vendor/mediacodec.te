@@ -1,0 +1,12 @@
+gpu_access(mediacodec)
+
+# The Codec2 service (media/): FFmpeg finds the video decoder with
+# libudev-zero, which walks /sys/dev/char to the decoder's sysfs directory.
+allow mediacodec sysfs:dir r_dir_perms;
+allow mediacodec sysfs:lnk_file read;
+allow mediacodec sysfs_video_codec:dir r_dir_perms;
+allow mediacodec sysfs_video_codec:file r_file_perms;
+allow mediacodec sysfs_video_codec:lnk_file read;
+# On the way it passes every other device of /sys/dev, which do not matter.
+dontaudit mediacodec sysfs_type:dir search;
+dontaudit mediacodec sysfs_type:file read;

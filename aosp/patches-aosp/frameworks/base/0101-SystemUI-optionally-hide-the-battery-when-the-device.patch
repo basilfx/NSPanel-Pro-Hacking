@@ -1,0 +1,78 @@
+From c2ea9f0f3573696d67988c29711588543445b63d Mon Sep 17 00:00:00 2001
+From: NSPanel AOSP build <build@localhost>
+Date: Sun, 20 Dec 2026 11:17:50 +0100
+Subject: [PATCH] SystemUI: optionally hide the battery when the device has
+ none
+
+The unified battery shows a battery with a question mark when the
+device reports no battery, as a device that runs from the mains does.
+The legacy battery view could be hidden with the icon hide list; the
+unified one cannot. config_hideBatteryWhenNotPresent hides it in the
+status bar, the shade header and on the lock screen while no battery is
+present. It is off by default, so nothing changes unless a device
+overlays it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: Ie22fda95231c8874dba6af6c15b4eb78c3d41e17
+---
+ packages/SystemUI/res/values/config.xml              |  4 ++++
+ .../pipeline/battery/ui/composable/UnifiedBattery.kt |  4 ++++
+ .../battery/ui/viewmodel/BatteryViewModel.kt         | 12 ++++++++++++
+ 3 files changed, 20 insertions(+)
+
+diff --git a/packages/SystemUI/res/values/config.xml b/packages/SystemUI/res/values/config.xml
+index bc3f3ca85..40d982ca1 100644
+--- a/packages/SystemUI/res/values/config.xml
++++ b/packages/SystemUI/res/values/config.xml
+@@ -605,6 +605,10 @@
+      space -->
+     <bool name="config_showBatteryEstimateQSBH">false</bool>
+ 
++    <!-- Whether to hide the battery in the status bar, the shade header and on the lock screen
++         when the device has no battery, for example a device that runs from the mains. -->
++    <bool name="config_hideBatteryWhenNotPresent">false</bool>
++
+     <!-- Whether to show extra battery saver confirmation dialog. -->
+     <bool name="config_extra_battery_saver_confirmation">false</bool>
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/UnifiedBattery.kt b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/UnifiedBattery.kt
+index 46305abb0..3329ff1eb 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/UnifiedBattery.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/UnifiedBattery.kt
+@@ -87,6 +87,10 @@ fun UnifiedBattery(
+     modifier: Modifier = Modifier,
+     showProtection: Boolean = false,
+ ) {
++    if (!viewModel.isVisible) {
++        return
++    }
++
+     var bounds by remember { mutableStateOf(Rect()) }
+ 
+     val colorProvider = {
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/viewmodel/BatteryViewModel.kt b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/viewmodel/BatteryViewModel.kt
+index 18eeb2962..6aa4da911 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/viewmodel/BatteryViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/viewmodel/BatteryViewModel.kt
+@@ -56,6 +56,18 @@ sealed class BatteryViewModel(
+ 
+     val isCharging: Boolean by interactor.isCharging.hydratedStateOf(initialValue = false)
+ 
++    private val hideWhenNotPresent =
++        context.resources.getBoolean(R.bool.config_hideBatteryWhenNotPresent)
++
++    /**
++     * Whether to show the battery: not if the device has no battery (its state is unknown) and
++     * [R.bool.config_hideBatteryWhenNotPresent] is set.
++     */
++    val isVisible: Boolean by
++        interactor.isStateUnknown
++            .map { unknown -> !(unknown && hideWhenNotPresent) }
++            .hydratedStateOf(initialValue = !hideWhenNotPresent)
++
+     /** A [List<BatteryGlyph>] representation of the current [level] */
+     private val levelGlyphs: Flow<List<BatteryGlyph>> =
+         interactor.level.map { it?.glyphRepresentation() ?: emptyList() }
+-- 
+2.55.0
+

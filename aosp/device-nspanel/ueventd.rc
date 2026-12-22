@@ -1,0 +1,32 @@
+# Sonoff NSPanel Pro 86P. AOSP's ueventd.rc covers /dev/dri and the rest.
+
+modalias_handling enabled
+
+# The video decoder (hantro: the decoder, its JPEG encoder and the media
+# device of the Request API), for the Codec2 service (media/), in the camera
+# group.
+/dev/video*                                            0660    system       camera
+/dev/media*                                            0660    system       camera
+
+# Buffers for the graphics stack (minigbm, Mesa).
+/dev/dma_heap/system                                   0666    system       graphics
+/dev/dma_heap/linux,cma                                0666    system       graphics
+
+# CPU and GPU frequency limits, for the power HAL.
+/sys/devices/platform*                        min_freq 0664    system       system
+/sys/devices/platform*                        max_freq 0644    system       system
+/sys/devices/system  *                scaling_min_freq 0664    system       system
+/sys/devices/system  *                scaling_max_freq 0644    system       system
+
+# USB speed of the gadget, for the USB service.
+/sys/class/udc*                          current_speed 0644    system       system
+
+# Backlight brightness, which drm_hwcomposer sets (display brightness).
+/sys/devices/platform/backlight/backlight/backlight brightness 0664 system system
+
+# Gain and integration time of the light and proximity sensor, which the
+# sensors HAL sets (sensors/).
+/sys/devices/platform/ff1a0000.i2c/i2c-2/2-0047/iio:device* in_illuminance_scale 0664 system system
+/sys/devices/platform/ff1a0000.i2c/i2c-2/2-0047/iio:device* in_illuminance_integration_time 0664 system system
+/sys/devices/platform/ff1a0000.i2c/i2c-2/2-0047/iio:device* in_proximity_scale 0664 system system
+/sys/devices/platform/ff1a0000.i2c/i2c-2/2-0047/iio:device* in_proximity_integration_time 0664 system system

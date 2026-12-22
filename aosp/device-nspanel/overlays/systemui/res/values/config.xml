@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SystemUI on a panel that runs from the mains and has no battery. -->
+<resources>
+    <!-- No battery in the status bar, the shade header and on the lock screen
+         (a patch of SystemUI, patches-aosp). -->
+    <bool name="config_hideBatteryWhenNotPresent">true</bool>
+
+    <!-- The default quick settings tiles without battery saver. -->
+    <string name="quick_settings_tiles_default" translatable="false">
+        internet,bt,dnd,cast,flashlight,airplane,rotation,wallet,alarm,controls,screenrecord
+    </string>
+    <string name="quick_settings_tiles_default_split" translatable="false">
+        wifi,bt,cell,cast,dnd,wallet,airplane,rotation,flashlight,alarm,controls,screenrecord
+    </string>
+</resources>

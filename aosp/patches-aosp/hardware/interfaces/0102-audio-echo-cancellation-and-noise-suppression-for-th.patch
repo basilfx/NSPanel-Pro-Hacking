@@ -1,0 +1,529 @@
+From 1a0f4c07187b84cef6894af73de0e46e2eb724f8 Mon Sep 17 00:00:00 2001
+From: NSPanel AOSP build <build@localhost>
+Date: Sat, 19 Dec 2026 23:59:13 +0100
+Subject: [PATCH] audio: echo cancellation and noise suppression for the
+ built-in microphone
+
+Some boards record the signal that their speaker plays along with the
+microphones, for example with a codec's ADC on the speaker output that
+sends its data to the same PDM controller as the microphones. Such a
+capture has more channels than the stream: the properties
+ro.vendor.audio.primary.mic.channels (the channels of the capture),
+.inputs (the capture's channel of each microphone, one per channel of
+the stream) and .reference (the capture's channel of the echo
+reference) describe it. With a reference, the primary module removes
+its echo with WebRTC's AEC3; .noise_suppression (off, low, moderate,
+high or very_high) adds WebRTC's noise suppression, with or without a
+reference. The processing (preprocessing/MicProcessor, where WebRTC is
+visible) works on blocks of 10 ms of 16-bit samples, read from ALSA
+with blocking reads. Without the properties nothing changes.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I2d454163c695b0df467797d2126f21b1a99cd9c8
+---
+ audio/aidl/default/Android.bp                 |   1 +
+ .../default/include/core-impl/StreamPrimary.h |  24 ++++
+ audio/aidl/default/preprocessing/Android.bp   |  18 +++
+ .../default/preprocessing/MicProcessor.cpp    | 135 ++++++++++++++++++
+ .../aidl/default/preprocessing/MicProcessor.h |  52 +++++++
+ audio/aidl/default/primary/StreamPrimary.cpp  | 127 +++++++++++++++-
+ 6 files changed, 356 insertions(+), 1 deletion(-)
+ create mode 100644 audio/aidl/default/preprocessing/MicProcessor.cpp
+ create mode 100644 audio/aidl/default/preprocessing/MicProcessor.h
+
+diff --git a/audio/aidl/default/Android.bp b/audio/aidl/default/Android.bp
+index da1e0b07..96c2a840 100644
+--- a/audio/aidl/default/Android.bp
++++ b/audio/aidl/default/Android.bp
+@@ -125,6 +125,7 @@ cc_library {
+     ],
+     whole_static_libs: [
+         "android.media.audio-aconfig-cc",
++        "libaudioserviceexampleimpl_mic",
+     ],
+     export_shared_lib_headers: [
+         "libaudio_aidl_conversion_common_ndk",
+diff --git a/audio/aidl/default/include/core-impl/StreamPrimary.h b/audio/aidl/default/include/core-impl/StreamPrimary.h
+index cc20b441..82f8f616 100644
+--- a/audio/aidl/default/include/core-impl/StreamPrimary.h
++++ b/audio/aidl/default/include/core-impl/StreamPrimary.h
+@@ -16,13 +16,16 @@
+ 
+ #pragma once
+ 
++#include <memory>
+ #include <mutex>
++#include <optional>
+ #include <vector>
+ 
+ #include <android-base/thread_annotations.h>
+ 
+ #include "DriverStubImpl.h"
+ #include "StreamAlsaNonBlock.h"
++#include "preprocessing/MicProcessor.h"
+ #include "primary/PrimaryMixer.h"
+ 
+ namespace aidl::android::hardware::audio::core {
+@@ -58,19 +61,40 @@ class StreamPrimary : public StreamAlsaNonBlock {
+     static constexpr StreamPrimary::AlsaDeviceId kStubDeviceId{
+             primary::PrimaryMixer::kInvalidAlsaCard, primary::PrimaryMixer::kInvalidAlsaDevice};
+ 
++    // A capture of the built-in microphones with other channels than the stream's, for example
++    // with an echo reference, and its processing (ro.vendor.audio.primary.mic.channels, .inputs,
++    // .reference and .noise_suppression).
++    struct MicCapture {
++        int channels = 0;           // of the capture
++        std::vector<int> inputs;    // the capture's channel of each microphone
++        int reference = -1;         // the capture's channel of the echo reference, if any
++        primary::MicProcessor::NoiseSuppression noiseSuppression =
++                primary::MicProcessor::NoiseSuppression::OFF;
++    };
++
+     static AlsaDeviceId getCardAndDeviceId(
+             const std::vector<::aidl::android::media::audio::common::AudioDevice>& devices);
++    static std::optional<MicCapture> getMicCapture();
+     static bool useStubStream(bool isInput,
+                               const ::aidl::android::media::audio::common::AudioDevice& device);
+ 
+     bool isStubStreamOnWorker() const { return mCurrAlsaDeviceId == kStubDeviceId; }
++    ::android::status_t startMicCapture();
++    ::android::status_t transferMicCapture(void* buffer, size_t frameCount,
++                                           size_t* actualFrameCount, int32_t* latencyMs);
+ 
+     DriverStubImpl mStubDriver;
+     mutable std::mutex mLock;
+     AlsaDeviceId mAlsaDeviceId GUARDED_BY(mLock) = kStubDeviceId;
++    bool mIsBuiltInMic GUARDED_BY(mLock) = false;
+ 
+     // Used by the worker thread only.
+     AlsaDeviceId mCurrAlsaDeviceId = kStubDeviceId;
++    std::optional<MicCapture> mMicCapture;
++    std::unique_ptr<primary::MicProcessor> mMicProcessor;
++    std::vector<int16_t> mCaptureBlock;     // 10 ms of the capture
++    std::vector<int16_t> mReferenceBlock;   // its echo reference
++    std::vector<int16_t> mMicFrames;        // the microphones' frames not read yet
+ };
+ 
+ class StreamInPrimary final : public StreamIn, public StreamPrimary, public StreamInHwGainHelper {
+diff --git a/audio/aidl/default/preprocessing/Android.bp b/audio/aidl/default/preprocessing/Android.bp
+index afde7d89..d626becf 100644
+--- a/audio/aidl/default/preprocessing/Android.bp
++++ b/audio/aidl/default/preprocessing/Android.bp
+@@ -53,3 +53,21 @@ cc_library_shared {
+         "//hardware/interfaces/audio/aidl/default:__subpackages__",
+     ],
+ }
++
++// The microphone processing of the primary module, with WebRTC, which it takes along into
++// libaudioserviceexampleimpl (WebRTC is only visible to this directory).
++cc_library_static {
++    name: "libaudioserviceexampleimpl_mic",
++    defaults: ["aidlaudioservice_defaults"],
++    srcs: ["MicProcessor.cpp"],
++    whole_static_libs: [
++        "absl_strings_string_view",
++        "absl_types_optional",
++        "webrtc_audio_processing",
++    ],
++    cflags: [
++        "-Wall",
++        "-Werror",
++        "-Wno-unused-parameter",
++    ],
++}
+diff --git a/audio/aidl/default/preprocessing/MicProcessor.cpp b/audio/aidl/default/preprocessing/MicProcessor.cpp
+new file mode 100644
+index 00000000..646b2035
+--- /dev/null
++++ b/audio/aidl/default/preprocessing/MicProcessor.cpp
+@@ -0,0 +1,135 @@
++/*
++ * Copyright (C) 2026 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++#include <algorithm>
++#include <map>
++#include <vector>
++
++#define LOG_TAG "AHAL_MicProcessor"
++#include <Log.h>
++
++#include <audio_processing.h>
++
++#include "MicProcessor.h"
++
++namespace aidl::android::hardware::audio::core::primary {
++
++namespace {
++
++// WebRTC's audio processing module, with its echo canceller AEC3.
++class MicProcessorWebRtc final : public MicProcessor {
++  public:
++    MicProcessorWebRtc(rtc::scoped_refptr<webrtc::AudioProcessing> apm, int sampleRate,
++                       size_t channels)
++        : mApm(std::move(apm)),
++          mCaptureConfig(sampleRate, channels),
++          mReferenceConfig(sampleRate, 1),
++          mCaptureOut(mCaptureConfig.num_samples()),
++          mReferenceOut(mReferenceConfig.num_samples()) {}
++
++    size_t getBlockFrames() const override { return mCaptureConfig.num_frames(); }
++
++    bool process(const int16_t* reference, int16_t* capture) override {
++        if (reference != nullptr) {
++            if (int ret = mApm->ProcessReverseStream(reference, mReferenceConfig,
++                                                     mReferenceConfig, mReferenceOut.data());
++                ret != webrtc::AudioProcessing::kNoError) {
++                LOG(ERROR) << __func__ << ": ProcessReverseStream failed: " << ret;
++                return false;
++            }
++            // The reference is recorded with the microphones: no delay between them.
++            mApm->set_stream_delay_ms(0);
++        }
++        if (int ret = mApm->ProcessStream(capture, mCaptureConfig, mCaptureConfig,
++                                          mCaptureOut.data());
++            ret != webrtc::AudioProcessing::kNoError) {
++            LOG(ERROR) << __func__ << ": ProcessStream failed: " << ret;
++            return false;
++        }
++        std::copy(mCaptureOut.begin(), mCaptureOut.end(), capture);
++        return true;
++    }
++
++  private:
++    const rtc::scoped_refptr<webrtc::AudioProcessing> mApm;
++    const webrtc::StreamConfig mCaptureConfig;
++    const webrtc::StreamConfig mReferenceConfig;
++    std::vector<int16_t> mCaptureOut;
++    std::vector<int16_t> mReferenceOut;
++};
++
++}  // namespace
++
++// static
++std::optional<MicProcessor::NoiseSuppression> MicProcessor::parseNoiseSuppression(
++        const std::string& level) {
++    static const std::map<std::string, NoiseSuppression> kLevels = {
++            {"off", NoiseSuppression::OFF},
++            {"low", NoiseSuppression::LOW},
++            {"moderate", NoiseSuppression::MODERATE},
++            {"high", NoiseSuppression::HIGH},
++            {"very_high", NoiseSuppression::VERY_HIGH},
++    };
++    if (auto it = kLevels.find(level); it != kLevels.end()) {
++        return it->second;
++    }
++    return std::nullopt;
++}
++
++// static
++std::unique_ptr<MicProcessor> MicProcessor::create(int sampleRate, size_t channels,
++                                                   bool echoCancellation,
++                                                   NoiseSuppression noiseSuppression) {
++    if (sampleRate % 100 != 0 || channels < 1 || channels > 2) {
++        LOG(ERROR) << __func__ << ": unsupported: " << sampleRate << " Hz, " << channels
++                   << " channels";
++        return nullptr;
++    }
++    rtc::scoped_refptr<webrtc::AudioProcessing> apm = webrtc::AudioProcessingBuilder().Create();
++    if (apm == nullptr) {
++        LOG(ERROR) << __func__ << ": could not create the audio processing module";
++        return nullptr;
++    }
++    // AEC3 (not the mobile AECM), with the high-pass filter that it expects. The microphones are
++    // processed as one channel, which goes to all of them.
++    using NsConfig = webrtc::AudioProcessing::Config::NoiseSuppression;
++    webrtc::AudioProcessing::Config config;
++    config.echo_canceller.enabled = echoCancellation;
++    config.echo_canceller.mobile_mode = false;
++    config.high_pass_filter.enabled = true;
++    config.noise_suppression.enabled = noiseSuppression != NoiseSuppression::OFF;
++    switch (noiseSuppression) {
++        case NoiseSuppression::LOW:
++            config.noise_suppression.level = NsConfig::kLow;
++            break;
++        case NoiseSuppression::HIGH:
++            config.noise_suppression.level = NsConfig::kHigh;
++            break;
++        case NoiseSuppression::VERY_HIGH:
++            config.noise_suppression.level = NsConfig::kVeryHigh;
++            break;
++        default:
++            config.noise_suppression.level = NsConfig::kModerate;
++            break;
++    }
++    apm->ApplyConfig(config);
++    LOG(INFO) << __func__ << ": " << sampleRate << " Hz, " << channels
++              << " channels, echo cancellation " << echoCancellation << ", noise suppression "
++              << static_cast<int>(noiseSuppression);
++    return std::make_unique<MicProcessorWebRtc>(std::move(apm), sampleRate, channels);
++}
++
++}  // namespace aidl::android::hardware::audio::core::primary
+diff --git a/audio/aidl/default/preprocessing/MicProcessor.h b/audio/aidl/default/preprocessing/MicProcessor.h
+new file mode 100644
+index 00000000..472b629a
+--- /dev/null
++++ b/audio/aidl/default/preprocessing/MicProcessor.h
+@@ -0,0 +1,52 @@
++/*
++ * Copyright (C) 2026 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++#pragma once
++
++#include <cstddef>
++#include <cstdint>
++#include <memory>
++#include <optional>
++#include <string>
++
++namespace aidl::android::hardware::audio::core::primary {
++
++// Processing of a microphone capture: acoustic echo cancellation against an echo reference, the
++// signal that the speaker plays, recorded along with the microphones (for example by a codec's ADC
++// on the speaker output), and noise suppression. Works on blocks of 10 ms of 16-bit samples.
++class MicProcessor {
++  public:
++    enum class NoiseSuppression { OFF, LOW, MODERATE, HIGH, VERY_HIGH };
++
++    // "off", "low", "moderate", "high" or "very_high"; nullopt for anything else.
++    static std::optional<NoiseSuppression> parseNoiseSuppression(const std::string& level);
++
++    // For 'channels' microphones at 'sampleRate'; nullptr if that is not supported.
++    static std::unique_ptr<MicProcessor> create(int sampleRate, size_t channels,
++                                                bool echoCancellation,
++                                                NoiseSuppression noiseSuppression);
++
++    virtual ~MicProcessor() = default;
++
++    // The frames of a block.
++    virtual size_t getBlockFrames() const = 0;
++
++    // Processes 'capture' (a block, interleaved) in place. 'reference' is a block of the echo
++    // reference (mono) with echo cancellation, nullptr without.
++    virtual bool process(const int16_t* reference, int16_t* capture) = 0;
++};
++
++}  // namespace aidl::android::hardware::audio::core::primary
+diff --git a/audio/aidl/default/primary/StreamPrimary.cpp b/audio/aidl/default/primary/StreamPrimary.cpp
+index 5f34e3e1..e37c3a96 100644
+--- a/audio/aidl/default/primary/StreamPrimary.cpp
++++ b/audio/aidl/default/primary/StreamPrimary.cpp
+@@ -16,11 +16,13 @@
+ 
+ #define LOG_TAG "AHAL_StreamPrimary"
+ 
++#include <algorithm>
+ #include <cstdio>
+ 
+ #include <Log.h>
+ #include <android-base/parseint.h>
+ #include <android-base/properties.h>
++#include <android-base/strings.h>
+ #include <audio_utils/clock.h>
+ #include <error/Result.h>
+ #include <error/expected_utils.h>
+@@ -36,7 +38,10 @@ using aidl::android::media::audio::common::AudioDeviceType;
+ using aidl::android::media::audio::common::AudioOffloadInfo;
+ using aidl::android::media::audio::common::MicrophoneInfo;
+ using android::base::GetBoolProperty;
++using android::base::GetIntProperty;
+ using android::base::GetProperty;
++using android::base::ParseInt;
++using android::base::Split;
+ 
+ namespace aidl::android::hardware::audio::core {
+ 
+@@ -70,10 +75,11 @@ StreamPrimary::StreamPrimary(StreamContext* context, const Metadata& metadata)
+ }
+ 
+ ::android::status_t StreamPrimary::start() {
+-    bool isStub = true, shutdownAlsaStream = false;
++    bool isStub = true, shutdownAlsaStream = false, isBuiltInMic = false;
+     {
+         std::lock_guard l(mLock);
+         isStub = mAlsaDeviceId == kStubDeviceId;
++        isBuiltInMic = mIsBuiltInMic;
+         shutdownAlsaStream =
+                 mCurrAlsaDeviceId != mAlsaDeviceId && mCurrAlsaDeviceId != kStubDeviceId;
+         mCurrAlsaDeviceId = mAlsaDeviceId;
+@@ -84,18 +90,108 @@ StreamPrimary::StreamPrimary(StreamContext* context, const Metadata& metadata)
+     if (isStub) {
+         return mStubDriver.start();
+     }
++    mMicCapture = mIsInput && isBuiltInMic ? getMicCapture() : std::nullopt;
++    if (mMicCapture.has_value()) {
++        return startMicCapture();
++    }
+     RETURN_STATUS_IF_ERROR(StreamAlsaNonBlock::start());
+     return ::android::OK;
+ }
+ 
++::android::status_t StreamPrimary::startMicCapture() {
++    if (!mAlsaDeviceProxies.empty()) {
++        // This is a resume after a pause.
++        return ::android::OK;
++    }
++    const size_t channels = mConfig->channels;
++    if (mConfig->format != PCM_FORMAT_S16_LE || mMicCapture->inputs.size() < channels) {
++        LOG(ERROR) << __func__ << ": unsupported stream: format " << mConfig->format << ", "
++                   << channels << " channels";
++        return ::android::NO_INIT;
++    }
++    struct pcm_config config = mConfig.value();
++    config.channels = mMicCapture->channels;
++    // Blocking reads of 10 ms, see 'transferMicCapture'.
++    alsa::DeviceProfile profile = getDeviceProfiles()[0];
++    profile.flags = 0;
++    alsa::DeviceProxy proxy = alsa::openProxyForAttachedDevice(profile, &config, mBufferSizeFrames);
++    if (proxy.get() == nullptr) {
++        return ::android::NO_INIT;
++    }
++    mAlsaDeviceProxies.push_back(std::move(proxy));
++    const size_t blockFrames = config.rate / 100;
++    mMicProcessor.reset();
++    if (mMicCapture->reference >= 0 ||
++        mMicCapture->noiseSuppression != primary::MicProcessor::NoiseSuppression::OFF) {
++        mMicProcessor = primary::MicProcessor::create(config.rate, channels,
++                                                      mMicCapture->reference >= 0,
++                                                      mMicCapture->noiseSuppression);
++    }
++    mCaptureBlock.assign(blockFrames * config.channels, 0);
++    mReferenceBlock.assign(blockFrames, 0);
++    mMicFrames.clear();
++    LOG(DEBUG) << __func__ << ": " << config.channels << " channels at " << config.rate
++               << " Hz, processing: " << (mMicProcessor != nullptr);
++    return ::android::OK;
++}
++
+ ::android::status_t StreamPrimary::transfer(void* buffer, size_t frameCount,
+                                             size_t* actualFrameCount, int32_t* latencyMs) {
+     if (isStubStreamOnWorker()) {
+         return mStubDriver.transfer(buffer, frameCount, actualFrameCount, latencyMs);
+     }
++    if (mMicCapture.has_value()) {
++        return transferMicCapture(buffer, frameCount, actualFrameCount, latencyMs);
++    }
+     return StreamAlsaNonBlock::transfer(buffer, frameCount, actualFrameCount, latencyMs);
+ }
+ 
++::android::status_t StreamPrimary::transferMicCapture(void* buffer, size_t frameCount,
++                                                      size_t* actualFrameCount,
++                                                      int32_t* latencyMs) {
++    if (mAlsaDeviceProxies.empty()) {
++        LOG(ERROR) << __func__ << ": no opened devices";
++        return ::android::NO_INIT;
++    }
++    alsa_device_proxy* proxy = mAlsaDeviceProxies[0].get();
++    const size_t channels = mConfig->channels;
++    const size_t captureChannels = mMicCapture->channels;
++    const size_t blockFrames = mReferenceBlock.size();
++    // The capture in blocks of 10 ms, for the processing.
++    while (mMicFrames.size() < frameCount * channels) {
++        if (int ret = proxy_read_with_retries(proxy, mCaptureBlock.data(),
++                                              mCaptureBlock.size() * sizeof(int16_t),
++                                              mReadWriteRetries);
++            ret != 0) {
++            LOG(WARNING) << __func__ << ": read failed: " << ret;
++            return ::android::INVALID_OPERATION;
++        }
++        const size_t first = mMicFrames.size();
++        mMicFrames.resize(first + blockFrames * channels);
++        int16_t* frames = mMicFrames.data() + first;
++        for (size_t i = 0; i < blockFrames; ++i) {
++            const int16_t* capture = mCaptureBlock.data() + i * captureChannels;
++            for (size_t c = 0; c < channels; ++c) {
++                frames[i * channels + c] = capture[mMicCapture->inputs[c]];
++            }
++            if (mMicCapture->reference >= 0) {
++                mReferenceBlock[i] = capture[mMicCapture->reference];
++            }
++        }
++        if (mMicProcessor != nullptr &&
++            !mMicProcessor->process(
++                    mMicCapture->reference >= 0 ? mReferenceBlock.data() : nullptr, frames)) {
++            LOG(ERROR) << __func__ << ": the processing failed, continuing without";
++            mMicProcessor.reset();
++        }
++    }
++    std::copy_n(mMicFrames.begin(), frameCount * channels, static_cast<int16_t*>(buffer));
++    mMicFrames.erase(mMicFrames.begin(), mMicFrames.begin() + frameCount * channels);
++    *actualFrameCount = frameCount;
++    *latencyMs = proxy_get_latency(proxy);
++    return ::android::OK;
++}
++
+ ::android::status_t StreamPrimary::refinePosition(StreamDescriptor::Position* position) {
+     if (isStubStreamOnWorker()) {
+         return mStubDriver.refinePosition(position);
+@@ -119,6 +215,8 @@ ndk::ScopedAStatus StreamPrimary::setConnectedDevices(const ConnectedDevices& de
+         const bool useStubDriver = devices.empty() || useStubStream(mIsInput, devices[0]);
+         std::lock_guard l(mLock);
+         mAlsaDeviceId = useStubDriver ? kStubDeviceId : getCardAndDeviceId(devices);
++        mIsBuiltInMic =
++                !useStubDriver && devices[0].type.type == AudioDeviceType::IN_MICROPHONE;
+     }
+     if (!devices.empty()) {
+         auto streamDataProcessor = getContext().getStreamDataProcessor().lock();
+@@ -168,6 +266,33 @@ StreamPrimary::AlsaDeviceId StreamPrimary::getCardAndDeviceId(
+     return cardAndDeviceId;
+ }
+ 
++// static
++std::optional<StreamPrimary::MicCapture> StreamPrimary::getMicCapture() {
++    MicCapture micCapture;
++    micCapture.channels = GetIntProperty("ro.vendor.audio.primary.mic.channels", 0);
++    if (micCapture.channels <= 0) {
++        return std::nullopt;
++    }
++    for (const auto& input : Split(GetProperty("ro.vendor.audio.primary.mic.inputs", ""), ",")) {
++        int channel;
++        if (!ParseInt(input, &channel, 0, micCapture.channels - 1)) {
++            LOG(ERROR) << __func__ << ": invalid ro.vendor.audio.primary.mic.inputs";
++            return std::nullopt;
++        }
++        micCapture.inputs.push_back(channel);
++    }
++    micCapture.reference = GetIntProperty("ro.vendor.audio.primary.mic.reference", -1, -1,
++                                          micCapture.channels - 1);
++    if (auto level = primary::MicProcessor::parseNoiseSuppression(
++                GetProperty("ro.vendor.audio.primary.mic.noise_suppression", "off"));
++        level.has_value()) {
++        micCapture.noiseSuppression = *level;
++    } else {
++        LOG(ERROR) << __func__ << ": invalid ro.vendor.audio.primary.mic.noise_suppression";
++    }
++    return micCapture;
++}
++
+ // static
+ bool StreamPrimary::useStubStream(
+         bool isInput, const ::aidl::android::media::audio::common::AudioDevice& device) {
+-- 
+2.55.0
+

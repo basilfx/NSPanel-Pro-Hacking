@@ -1,0 +1,13 @@
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+// The home screen: Home Assistant, and a plain list of the apps
+// (HomeActivity.java). Signed with the platform key for REAL_GET_TASKS.
+android_app {
+    name: "NSPanelHome",
+    srcs: ["src/**/*.java"],
+    platform_apis: true,
+    certificate: "platform",
+    system_ext_specific: true,
+}

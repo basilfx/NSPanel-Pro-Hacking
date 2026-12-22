@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+    The decoders of the panel's Codec2 service (media/): the video decoder, a
+    Hantro G1, up to 1920 x 1088 at 60 frames per second for H.264 and MPEG-2
+    (rockchip_vpu_hw.c), and the HEVC decoder (rkvdec), 8 bits, up to 1920
+    pixels in either direction and no larger area than 1920 x 1088 (its line
+    buffer), rated by Rockchip for 60 frames per second. Larger streams, and
+    the other formats, stay with AOSP's software codecs (the swcodec APEX's
+    media_codecs.xml).
+-->
+<MediaCodecs>
+    <Decoders>
+        <MediaCodec name="c2.nspanel.avc.decoder" type="video/avc">
+            <Limit name="size" min="16x16" max="1920x1088" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="block-count" range="1-8160" />
+            <Limit name="blocks-per-second" range="1-489600" />
+            <Limit name="bitrate" range="1-50000000" />
+            <Feature name="adaptive-playback" />
+        </MediaCodec>
+        <MediaCodec name="c2.nspanel.hevc.decoder" type="video/hevc">
+            <Limit name="size" min="64x64" max="1920x1920" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="8x8" />
+            <Limit name="block-count" range="1-32640" />
+            <Limit name="blocks-per-second" range="1-1958400" />
+            <Limit name="bitrate" range="1-50000000" />
+            <Feature name="adaptive-playback" />
+        </MediaCodec>
+        <MediaCodec name="c2.nspanel.mpeg2.decoder" type="video/mpeg2">
+            <Limit name="size" min="16x16" max="1920x1088" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="block-count" range="1-8160" />
+            <Limit name="blocks-per-second" range="1-489600" />
+            <Limit name="bitrate" range="1-80000000" />
+            <Feature name="adaptive-playback" />
+        </MediaCodec>
+        <MediaCodec name="c2.nspanel.vp8.decoder" type="video/x-vnd.on2.vp8">
+            <Limit name="size" min="16x16" max="1920x1088" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="block-count" range="1-8160" />
+            <Limit name="blocks-per-second" range="1-489600" />
+            <Limit name="bitrate" range="1-40000000" />
+            <Feature name="adaptive-playback" />
+        </MediaCodec>
+    </Decoders>
+</MediaCodecs>

@@ -1,0 +1,27 @@
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+// The network location provider: a fixed location, from a setting or the time
+// zone (LocationService.java), for sunrise and sunset. Signed with the
+// platform key for INSTALL_LOCATION_PROVIDER and LOCATION_HARDWARE.
+// assets/zone.tab is IANA's (public domain), from
+// system/timezone/input_data/iana.
+android_app {
+    name: "NSPanelLocation",
+    srcs: ["src/**/*.java"],
+    asset_dirs: ["assets"],
+    platform_apis: true,
+    certificate: "platform",
+    system_ext_specific: true,
+    required: ["nspanel-location-permissions"],
+}
+
+// Fine location for it, granted as a default permission.
+prebuilt_etc {
+    name: "nspanel-location-permissions",
+    src: "default-permissions.xml",
+    filename: "nspanel-location.xml",
+    sub_dir: "default-permissions",
+    system_ext_specific: true,
+}

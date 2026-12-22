@@ -1,0 +1,15 @@
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+// Wakes the screen when someone stands in front of the panel, by its
+// proximity sensor, and turns it off at night, while Do Not Disturb is on
+// (ApproachApplication.java). Signed with the platform key for DEVICE_POWER
+// and WRITE_SECURE_SETTINGS.
+android_app {
+    name: "NSPanelApproach",
+    srcs: ["src/**/*.java"],
+    platform_apis: true,
+    certificate: "platform",
+    system_ext_specific: true,
+}

@@ -1,0 +1,47 @@
+From d2719bb20139991cd2205f6aa0a8b1b10aa33d2e Mon Sep 17 00:00:00 2001
+From: NSPanel AOSP build <build@localhost>
+Date: Sat, 19 Dec 2026 22:19:02 +0100
+Subject: [PATCH] audio: let the primary microphone be on another ALSA card
+
+The example HAL's primary module records the built-in microphone from
+the primary card (0, 0) unless the device address names a card and
+device. Some boards have their microphones on a separate card, such as a
+PDM controller next to an I2S codec, whose capture is then only a
+loopback of the output. ro.vendor.audio.primary.mic names that card and
+device ("CARD_<card>_DEV_<device>") for a built-in microphone whose
+address does not. Without the property nothing changes.
+
+Change-Id: I476592cff3377a4dad30c3ef15a65ea893a53129
+---
+ audio/aidl/default/primary/StreamPrimary.cpp | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/audio/aidl/default/primary/StreamPrimary.cpp b/audio/aidl/default/primary/StreamPrimary.cpp
+index cbcefde7..5f34e3e1 100644
+--- a/audio/aidl/default/primary/StreamPrimary.cpp
++++ b/audio/aidl/default/primary/StreamPrimary.cpp
+@@ -36,6 +36,7 @@ using aidl::android::media::audio::common::AudioDeviceType;
+ using aidl::android::media::audio::common::AudioOffloadInfo;
+ using aidl::android::media::audio::common::MicrophoneInfo;
+ using android::base::GetBoolProperty;
++using android::base::GetProperty;
+ 
+ namespace aidl::android::hardware::audio::core {
+ 
+@@ -148,6 +149,13 @@ StreamPrimary::AlsaDeviceId StreamPrimary::getCardAndDeviceId(
+         return kDefaultCardAndDeviceId;
+     }
+     std::string deviceAddress = devices[0].address.get<AudioDeviceAddress::id>();
++    // Built-in microphones on another card than the primary one, for example
++    // a separate PDM card, are named by ro.vendor.audio.primary.mic, as
++    // "CARD_<card>_DEV_<device>".
++    if (devices[0].type.type == AudioDeviceType::IN_MICROPHONE &&
++        deviceAddress.rfind("CARD_") == std::string::npos) {
++        deviceAddress = GetProperty("ro.vendor.audio.primary.mic", deviceAddress);
++    }
+     AlsaDeviceId cardAndDeviceId;
+     if (const size_t suffixPos = deviceAddress.rfind("CARD_");
+         suffixPos == std::string::npos ||
+-- 
+2.55.0
+

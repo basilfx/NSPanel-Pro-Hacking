@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Sonoff NSPanel Pro 86P: the projects that differ from AOSP's manifest
+     android-17.0.0_r2 (a local manifest, .repo/local_manifests). -->
+<manifest>
+
+  <remote  name="mesa"     fetch="https://gitlab.freedesktop.org/mesa" />
+  <remote  name="github"   fetch="https://github.com" />
+
+  <!-- A release of upstream Mesa (Panfrost), built by its own
+       android/Android.mk; the panel uses it instead of AOSP's copy
+       (external/mesa3d, a 26.3.0 development snapshot), which stays for the
+       emulator and gfxstream, whose Android.bp files Soong reads too. Their
+       module names do not overlap (AOSP's has no libEGL_mesa, libGLES*_mesa,
+       libgallium_dri or libgbm_mesa; we build no Vulkan drivers). In
+       vendor/, as AOSP 17 refuses Android.mk files in external/
+       (build/soong/ui/build/androidmk_denylist.go). -->
+  <project path="vendor/mesa3d" remote="mesa" name="mesa.git" revision="refs/tags/mesa-26.3.2" clone-depth="1" />
+
+  <!-- FFmpeg with the V4L2 Request API (Jonas Karlman's branch, not in
+       upstream FFmpeg), for the hardware video decoder (Hantro G1) through
+       the panel's Codec2 service (device-nspanel/media/). Its Android.bp is a
+       patch (patches-aosp/vendor/ffmpeg); it finds the decoder with AOSP's
+       libudev-zero (external/libudev-zero, patched for vendor code). -->
+  <project path="vendor/ffmpeg" remote="github" name="Kwiboo/FFmpeg.git"
+           revision="b57fbbe50c9b2656fad86a1a7eeabfd2b2a50935"
+           upstream="v4l2-request-n8.1" clone-depth="1" />
+
+</manifest>

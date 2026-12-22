@@ -1,0 +1,37 @@
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+// The panel's Codec2 service: H.264, MPEG-2 and VP8 on the video decoder (a
+// Hantro G1) with FFmpeg and the V4L2 Request API (vendor/ffmpeg),
+// C2VideoDecoder.cpp.
+cc_binary {
+    name: "android.hardware.media.c2-service.nspanel",
+    vendor: true,
+    relative_install_path: "hw",
+    init_rc: ["android.hardware.media.c2-service.nspanel.rc"],
+    vintf_fragments: ["android.hardware.media.c2-service.nspanel.xml"],
+    defaults: ["libcodec2-aidl-defaults"],
+    srcs: [
+        "C2VideoDecodeInterface.cpp",
+        "C2VideoDecoder.cpp",
+        "service.cpp",
+    ],
+    shared_libs: [
+        "libbase",
+        "libbinder_ndk",
+        "libcodec2_soft_common",
+        "libdrm",
+        "liblog",
+        "libstagefright_foundation",
+    ],
+    // With libudev-zero, which only vendor/ may name.
+    static_libs: [
+        "libavcodec_nspanel",
+        "libavutil_nspanel",
+    ],
+    cflags: [
+        "-Wall",
+        "-Werror",
+    ],
+}

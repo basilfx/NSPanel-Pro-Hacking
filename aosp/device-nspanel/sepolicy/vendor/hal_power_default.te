@@ -1,0 +1,6 @@
+# The boost of the CPU and GPU frequencies (power/Power.cpp): find the
+# devfreq devices in /sys/class/devfreq, set the minimum frequencies.
+allow hal_power_default sysfs:dir r_dir_perms;
+allow hal_power_default sysfs_devices_system_cpu:file w_file_perms;
+allow hal_power_default sysfs_gpu:dir search;
+allow hal_power_default sysfs_gpu:file rw_file_perms;

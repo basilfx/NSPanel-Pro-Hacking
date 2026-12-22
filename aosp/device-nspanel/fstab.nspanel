@@ -1,0 +1,19 @@
+# Sonoff NSPanel Pro 86P. The stock partition table with three changes
+# (2026-12-19): the stock kernel and boot partitions merged into one boot
+# partition of 64 MiB, which the AOSP boot image needs, and the stock system
+# partition renamed super. Of the rest metadata and userdata are used, and
+# stback as a second super partition, for a trial of a new Android (in the
+# boot image's androidboot.super_partition=stback, repack-boot-v0.sh); cache,
+# vendor, backup and smatek of the stock firmware stay unused.
+# The data partition is unencrypted.
+# No /misc: the vendor U-Boot reads the bootloader message there, and a
+# recovery or fastboot request would make it start recovery on every boot.
+
+#<src>                      <mnt_point>  <type>  <mnt_flags>                         <fs_mgr_flags>
+system                      /system      erofs   ro                                  wait,first_stage_mount,logical
+system_ext                  /system_ext  erofs   ro                                  wait,first_stage_mount,logical
+product                     /product     erofs   ro                                  wait,first_stage_mount,logical
+vendor                      /vendor      erofs   ro                                  wait,first_stage_mount,logical
+/dev/block/by-name/metadata /metadata    ext4    noatime,nosuid,nodev,discard,sync   wait,check,formattable,first_stage_mount
+/dev/block/by-name/userdata /data        ext4    noatime,nosuid,nodev,discard        wait,check,latemount,formattable,quota
+/dev/block/zram0            none         swap    defaults                            zramsize=50%

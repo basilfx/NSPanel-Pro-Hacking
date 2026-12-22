@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0
+
+     Apps of AOSP's mainline modules that a wall panel does not use: not
+     installed for any user. The framework requires their APEXes (it
+     registers their services whether or not the apps are there), so they
+     stay in the image. This only takes effect on a new /data: Android never
+     uninstalls an app that a user already has. -->
+<config>
+    <!-- Privacy sandbox: ads, on-device personalization, federated compute.
+         Not its SDK sandbox (com.android.sdksandbox): PackageManagerService
+         requires that one for the system user, and system_server does not
+         start without it. -->
+    <install-in-user-type package="com.android.adservices.api">
+        <do-not-install-in user-type="SYSTEM" />
+        <do-not-install-in user-type="FULL" />
+        <do-not-install-in user-type="PROFILE" />
+    </install-in-user-type>
+    <install-in-user-type package="com.android.ondevicepersonalization.services">
+        <do-not-install-in user-type="SYSTEM" />
+        <do-not-install-in user-type="FULL" />
+        <do-not-install-in user-type="PROFILE" />
+    </install-in-user-type>
+    <install-in-user-type package="com.android.federatedcompute.services">
+        <do-not-install-in user-type="SYSTEM" />
+        <do-not-install-in user-type="FULL" />
+        <do-not-install-in user-type="PROFILE" />
+    </install-in-user-type>
+
+    <!-- Health Connect. -->
+    <install-in-user-type package="com.android.healthconnect.controller">
+        <do-not-install-in user-type="SYSTEM" />
+        <do-not-install-in user-type="FULL" />
+        <do-not-install-in user-type="PROFILE" />
+    </install-in-user-type>
+    <install-in-user-type package="com.android.health.connect.backuprestore">
+        <do-not-install-in user-type="SYSTEM" />
+        <do-not-install-in user-type="FULL" />
+        <do-not-install-in user-type="PROFILE" />
+    </install-in-user-type>
+
+    <!-- Device lock of financed phones. -->
+    <install-in-user-type package="com.android.devicelockcontroller">
+        <do-not-install-in user-type="SYSTEM" />
+        <do-not-install-in user-type="FULL" />
+        <do-not-install-in user-type="PROFILE" />
+    </install-in-user-type>
+
+    <!-- Remote key provisioning, which needs Google's servers; KeyMint is the
+         software one anyway. -->
+    <install-in-user-type package="com.android.rkpdapp">
+        <do-not-install-in user-type="SYSTEM" />
+        <do-not-install-in user-type="FULL" />
+        <do-not-install-in user-type="PROFILE" />
+    </install-in-user-type>
+
+    <!-- Virtual machines (no pKVM here). -->
+    <install-in-user-type package="com.android.virtualization.vmlauncher">
+        <do-not-install-in user-type="SYSTEM" />
+        <do-not-install-in user-type="FULL" />
+        <do-not-install-in user-type="PROFILE" />
+    </install-in-user-type>
+
+    <!-- Secure elements (no NFC or eSE here). -->
+    <install-in-user-type package="com.android.se">
+        <do-not-install-in user-type="SYSTEM" />
+        <do-not-install-in user-type="FULL" />
+        <do-not-install-in user-type="PROFILE" />
+    </install-in-user-type>
+
+    <!-- Verification of app links of apps from an app store. -->
+    <install-in-user-type package="com.android.statementservice">
+        <do-not-install-in user-type="SYSTEM" />
+        <do-not-install-in user-type="FULL" />
+        <do-not-install-in user-type="PROFILE" />
+    </install-in-user-type>
+</config>

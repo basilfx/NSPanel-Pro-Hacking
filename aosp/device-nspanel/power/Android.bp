@@ -1,0 +1,22 @@
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+// AOSP's example power HAL with a boost of the CPU and GPU frequencies while
+// the panel is touched (Power.cpp).
+cc_binary {
+    name: "android.hardware.power-service.nspanel",
+    defaults: ["android.hardware.power-ndk_shared"],
+    relative_install_path: "hw",
+    init_rc: ["power-nspanel.rc"],
+    vintf_fragments: ["power-nspanel.xml"],
+    vendor: true,
+    shared_libs: [
+        "libbase",
+        "libbinder_ndk",
+    ],
+    srcs: [
+        "main.cpp",
+        "Power.cpp",
+    ],
+}

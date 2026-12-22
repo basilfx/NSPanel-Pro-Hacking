@@ -1,0 +1,121 @@
+From d84f49499ce75aedabfebd605766168b0e15eaff Mon Sep 17 00:00:00 2001
+From: NSPanel AOSP build <build@localhost>
+Date: Sat, 19 Dec 2026 09:29:11 +0100
+Subject: [PATCH] Build the gralloc library with the Rockchip backend
+
+The Rockchip backend (DRV_ROCKCHIP) allocates with the KMS driver's GEM
+ioctls, which work on the render node that minigbm opens; dumb buffers,
+which the generic library uses for rockchip-drm otherwise, are only
+allowed on the card node. rockchip_drm.h is the uapi of the Sonoff NSPanel
+Pro's kernel (Android common kernel 6.18 with a Rockchip GEM patch).
+
+rockchip.c casts the GEM size it logs: the uapi has it as __u64, which
+is unsigned long long, and PRIu64 is for unsigned long on arm64, a
+mismatch the clang of AOSP 17 refuses.
+
+The allocator service and the IMapper 5 library link this library, so
+they need no change.
+
+Change-Id: Iea82024bb5260ca26931915bffeca69baec5ec5c
+---
+ Android.bp     | 10 +++++++++-
+ rockchip.c     |  2 +-
+ rockchip_drm.h | 52 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 62 insertions(+), 2 deletions(-)
+ create mode 100644 rockchip_drm.h
+
+diff --git a/Android.bp b/Android.bp
+index 8c68088..27e0cd5 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -246,7 +246,15 @@ rust_bindgen {
+ cc_library_shared {
+     name: "libminigbm_gralloc",
+     defaults: ["minigbm_cros_gralloc_library_defaults"],
+-    cflags: generic_cflags,
++    // Rockchip backend: buffers from the KMS driver's GEM ioctls, which work
++    // on the render node that minigbm opens; the dumb buffers it uses
++    // otherwise are only allowed on the card node. rockchip_drm.h is the
++    // uapi of the Sonoff NSPanel Pro's kernel. The backend also knows
++    // ChromeOS's AFBC modifier, which only ChromeOS's libdrm defines.
++    cflags: generic_cflags + [
++        "-DDRV_ROCKCHIP",
++        "-DDRM_FORMAT_MOD_CHROMEOS_ROCKCHIP_AFBC=fourcc_mod_code(NONE, 0xc0ffee)",
++    ],
+ }
+ 
+ cc_library_shared {
+diff --git a/rockchip.c b/rockchip.c
+index c5c071e..4b5f919 100644
+--- a/rockchip.c
++++ b/rockchip.c
+@@ -173,7 +173,7 @@ static int rockchip_bo_create_with_modifiers(struct bo *bo, uint32_t width, uint
+ 
+ 	if (ret) {
+ 		drv_loge("DRM_IOCTL_ROCKCHIP_GEM_CREATE failed (size=%" PRIu64 ")\n",
+-			 gem_create.size);
++			 (uint64_t)gem_create.size);
+ 		return -errno;
+ 	}
+ 
+diff --git a/rockchip_drm.h b/rockchip_drm.h
+new file mode 100644
+index 0000000..f88ed9c
+--- /dev/null
++++ b/rockchip_drm.h
+@@ -0,0 +1,52 @@
++/* SPDX-License-Identifier: GPL-2.0-only WITH Linux-syscall-note */
++/*
++ * The GEM ioctls of Rockchip's vendor kernels that minigbm's rockchip
++ * backend (Android gralloc) uses: allocate a buffer and get its mmap offset.
++ */
++#ifndef _UAPI_ROCKCHIP_DRM_H
++#define _UAPI_ROCKCHIP_DRM_H
++
++#include <drm.h>
++
++#if defined(__cplusplus)
++extern "C" {
++#endif
++
++/**
++ * struct drm_rockchip_gem_create - allocate a buffer
++ * @size: size of the buffer in bytes
++ * @flags: allocation flags of the vendor kernels, ignored
++ * @handle: GEM handle of the new buffer, returned
++ */
++struct drm_rockchip_gem_create {
++	__u64 size;
++	__u32 flags;
++	__u32 handle;
++};
++
++/**
++ * struct drm_rockchip_gem_map_off - get the fake mmap offset of a buffer
++ * @handle: GEM handle of the buffer
++ * @pad: padding, must be zero
++ * @offset: fake offset to mmap the DRM device file with, returned
++ */
++struct drm_rockchip_gem_map_off {
++	__u32 handle;
++	__u32 pad;
++	__u64 offset;
++};
++
++#define DRM_ROCKCHIP_GEM_CREATE		0x00
++#define DRM_ROCKCHIP_GEM_MAP_OFFSET	0x01
++
++#define DRM_IOCTL_ROCKCHIP_GEM_CREATE	DRM_IOWR(DRM_COMMAND_BASE + \
++		DRM_ROCKCHIP_GEM_CREATE, struct drm_rockchip_gem_create)
++
++#define DRM_IOCTL_ROCKCHIP_GEM_MAP_OFFSET	DRM_IOWR(DRM_COMMAND_BASE + \
++		DRM_ROCKCHIP_GEM_MAP_OFFSET, struct drm_rockchip_gem_map_off)
++
++#if defined(__cplusplus)
++}
++#endif
++
++#endif /* _UAPI_ROCKCHIP_DRM_H */
+-- 
+2.55.0
+

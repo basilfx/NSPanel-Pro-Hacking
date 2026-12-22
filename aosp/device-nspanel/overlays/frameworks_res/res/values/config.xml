@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The panel offers two modes, 60.09 and 90.18 Hz (panel-itead-nspanel-pro).
+    Android's default render limit of 60 Hz lies below both, so SurfaceFlinger
+    renders at half rate (30 or 45 fps), and it switches between the modes on
+    touch, which is a full modeset: the panel goes dark for a moment. Stay on
+    the 60.09 Hz mode (90 Hz leaves too little time per frame for this CPU)
+    and render at its full rate.
+-->
+<resources>
+    <!-- No render limit below the mode's refresh rate. -->
+    <integer name="config_defaultRefreshRate">0</integer>
+
+    <!-- Only modes up to 61 Hz: the 60.09 Hz one. -->
+    <integer name="config_defaultPeakRefreshRate">61</integer>
+
+    <!-- The panel has no buttons: a software navigation bar. -->
+    <bool name="config_showNavigationBar">true</bool>
+
+    <!--
+        Adaptive brightness from the light sensor (sensors/), which reads
+        little through the front glass: about 0 lux in a dark room, 1.5 by a
+        lamp and 5 in daylight indoors. The levels are in its readings. The
+        brightness values are linear light from 0 to 255, the lowest the
+        display's minimum (0.035); drm_hwcomposer turns them into the
+        backlight's perceptual levels (its scale is non-linear) with the HLG
+        curve, so 9 is a third of the backlight and 70 three quarters.
+    -->
+    <bool name="config_automatic_brightness_available">true</bool>
+    <integer-array name="config_autoBrightnessLevels">
+        <item>1</item>
+        <item>3</item>
+        <item>10</item>
+        <item>30</item>
+        <item>100</item>
+        <item>300</item>
+    </integer-array>
+    <integer-array name="config_autoBrightnessLcdBacklightValues">
+        <item>9</item>
+        <item>15</item>
+        <item>35</item>
+        <item>70</item>
+        <item>120</item>
+        <item>180</item>
+        <item>255</item>
+    </integer-array>
+
+    <!--
+        The dark theme on a schedule (from sunset to sunrise, by the location
+        of location/, or at custom times) changes at once: by default it waits
+        until the screen turns off, which by day it does not (it only dims), so
+        it would change hours late (patches-aosp/frameworks/base/0102).
+    -->
+    <bool name="config_applyAutomaticNightModeImmediately">true</bool>
+</resources>

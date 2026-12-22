@@ -1,0 +1,35 @@
+From f5fa307522019ed7f7361bcd5afb05490e1a3b8d Mon Sep 17 00:00:00 2001
+From: NSPanel AOSP build <build@localhost>
+Date: Sun, 20 Dec 2026 14:16:32 +0100
+Subject: [PATCH] avutil/hwcontext_v4l2request: Ask for cached decoded frames
+
+Create the CAPTURE buffers with V4L2_MEMORY_FLAG_NON_COHERENT, so that
+mapped frames are cached for the CPU. Without it a decoder's buffers
+are write-combined, and reading a 1080p frame from one to copy it takes
+about 19 ms on the NSPanel Pro (PX30, Hantro G1) instead of 5 ms.
+videobuf2 makes the cache coherent when it dequeues a buffer, and the
+kernel ignores the flag for drivers that do not allow cache hints.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ libavutil/hwcontext_v4l2request.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/libavutil/hwcontext_v4l2request.c b/libavutil/hwcontext_v4l2request.c
+index b6633d9..08297db 100644
+--- a/libavutil/hwcontext_v4l2request.c
++++ b/libavutil/hwcontext_v4l2request.c
+@@ -727,6 +727,10 @@ static AVBufferRef *v4l2request_v4l2_buffer_alloc(AVHWFramesContext *hwfc,
+     struct v4l2_create_buffers buffers = {
+         .count = 1,
+         .memory = V4L2_MEMORY_MMAP,
++        // Decoded frames cached, which the CPU reads much faster when it
++        // maps them; the kernel ignores this unless the driver allows it.
++        .flags = V4L2_TYPE_IS_CAPTURE(format->type) ?
++                 V4L2_MEMORY_FLAG_NON_COHERENT : 0,
+         .format = *format,
+     };
+     struct v4l2_buffer *buffer;
+-- 
+2.55.0
+
