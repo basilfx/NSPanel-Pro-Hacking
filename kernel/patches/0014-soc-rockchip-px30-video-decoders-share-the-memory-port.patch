@@ -1,0 +1,212 @@
+diff --git a/drivers/soc/rockchip/Kconfig b/drivers/soc/rockchip/Kconfig
+index afdf518..2b99003 100644
+--- a/drivers/soc/rockchip/Kconfig
++++ b/drivers/soc/rockchip/Kconfig
+@@ -38,4 +38,13 @@ config ROCKCHIP_PX30_DRAM_RATE
+ 	  vendor trusted firmware (BL31) supports DRAM frequency scaling.
+ 	  Write the rate in MHz to /sys/module/px30_dram_rate/parameters/rate_mhz.
+ 
++config ROCKCHIP_VCODEC_COMBO
++	bool "Rockchip PX30 video decoders' shared memory port"
++	depends on IOMMU_API
++	select MFD_SYSCON
++	help
++	  The Hantro VPU and the HEVC decoder of the Rockchip PX30 share one
++	  port to memory, which a bit in the GRF gives to one of them. With
++	  this, the two drivers switch the port and take turns.
++
+ endif
+diff --git a/drivers/soc/rockchip/Makefile b/drivers/soc/rockchip/Makefile
+index 2cf58ae..81a2e2f 100644
+--- a/drivers/soc/rockchip/Makefile
++++ b/drivers/soc/rockchip/Makefile
+@@ -6,3 +6,4 @@ obj-$(CONFIG_ROCKCHIP_GRF) += grf.o
+ obj-$(CONFIG_ROCKCHIP_IODOMAIN) += io-domain.o
+ obj-$(CONFIG_ROCKCHIP_DTPM) += dtpm.o
+ obj-$(CONFIG_ROCKCHIP_PX30_DRAM_RATE) += px30_dram_rate.o
++obj-$(CONFIG_ROCKCHIP_VCODEC_COMBO) += vcodec_combo.o
+diff --git a/drivers/soc/rockchip/vcodec_combo.c b/drivers/soc/rockchip/vcodec_combo.c
+new file mode 100644
+index 0000000..71856c0
+--- /dev/null
++++ b/drivers/soc/rockchip/vcodec_combo.c
+@@ -0,0 +1,130 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * The PX30's two video decoders, the Hantro VPU and the HEVC decoder
++ * (rkvdec), share one port to memory, which a bit in the GRF gives to one of
++ * them; Rockchip calls the pair the "vpu combo". Both drivers claim the port
++ * for each job, which serializes their jobs and switches the port when the
++ * other decoder had it.
++ *
++ * Only the IOMMU of the decoder that has the port responds, so neither IOMMU
++ * is enabled when its decoder is powered (rockchip,disable-device-link-resume:
++ * the driver core powers a decoder's suppliers before its probe too, when the
++ * port may be the other's, and a failed resume sticks). Instead the decoder's
++ * IOMMU is programmed for every job, as in Rockchip's kernel, once the port
++ * is the decoder's and the decoder is powered: attaching an empty domain and
++ * the default domain again resets it and writes its page table address.
++ */
++
++#include <linux/device.h>
++#include <linux/hw_bitfield.h>
++#include <linux/iommu.h>
++#include <linux/mfd/syscon.h>
++#include <linux/pm_runtime.h>
++#include <linux/regmap.h>
++#include <linux/semaphore.h>
++#include <soc/rockchip/vcodec_combo.h>
++
++#define PX30_GRF_VCODEC_CON		0x0410
++#define PX30_GRF_VCODEC_SEL_VDEC	BIT(15)
++
++struct rockchip_vcodec_combo {
++	struct device *dev;
++	struct regmap *grf;
++	struct iommu_domain *empty_domain;
++	enum rockchip_vcodec_combo_user user;
++};
++
++/* Held from the start of a job until it finishes, also in an interrupt. */
++static DEFINE_SEMAPHORE(combo_sem, 1);
++/* The decoder that has the port, under combo_sem; none at boot. */
++static struct rockchip_vcodec_combo *combo_owner;
++
++static void rockchip_vcodec_combo_free(void *data)
++{
++	struct rockchip_vcodec_combo *combo = data;
++
++	down(&combo_sem);
++	if (combo_owner == combo)
++		combo_owner = NULL;
++	up(&combo_sem);
++	iommu_domain_free(combo->empty_domain);
++}
++
++/**
++ * devm_rockchip_vcodec_combo_get() - Take part in the memory port's sharing
++ * @dev: the decoder, attached to its IOMMU
++ * @user: which decoder it is
++ *
++ * The device's node names the GRF in rockchip,grf.
++ *
++ * Return: the decoder's handle, or an error pointer.
++ */
++struct rockchip_vcodec_combo *
++devm_rockchip_vcodec_combo_get(struct device *dev,
++			       enum rockchip_vcodec_combo_user user)
++{
++	struct rockchip_vcodec_combo *combo;
++	int ret;
++
++	combo = devm_kzalloc(dev, sizeof(*combo), GFP_KERNEL);
++	if (!combo)
++		return ERR_PTR(-ENOMEM);
++
++	combo->dev = dev;
++	combo->user = user;
++	combo->grf = syscon_regmap_lookup_by_phandle(dev->of_node,
++						     "rockchip,grf");
++	if (IS_ERR(combo->grf))
++		return ERR_CAST(combo->grf);
++
++	combo->empty_domain = iommu_paging_domain_alloc(dev);
++	if (IS_ERR(combo->empty_domain))
++		return ERR_CAST(combo->empty_domain);
++
++	ret = devm_add_action_or_reset(dev, rockchip_vcodec_combo_free, combo);
++	if (ret)
++		return ERR_PTR(ret);
++
++	return combo;
++}
++EXPORT_SYMBOL_GPL(devm_rockchip_vcodec_combo_get);
++
++/**
++ * rockchip_vcodec_combo_claim() - Claim the memory port for a job
++ * @combo: the decoder's handle
++ *
++ * Waits until the other decoder's job is done. Call it before the decoder is
++ * runtime resumed for the job. Might sleep.
++ */
++void rockchip_vcodec_combo_claim(struct rockchip_vcodec_combo *combo)
++{
++	down(&combo_sem);
++	if (combo_owner != combo) {
++		regmap_write(combo->grf, PX30_GRF_VCODEC_CON,
++			     FIELD_PREP_WM16(PX30_GRF_VCODEC_SEL_VDEC,
++					     combo->user == ROCKCHIP_VCODEC_COMBO_VDEC));
++		combo_owner = combo;
++		dev_dbg(combo->dev, "memory port switched\n");
++	}
++
++	if (pm_runtime_resume_and_get(combo->dev) < 0)
++		return;
++	if (!iommu_attach_device(combo->empty_domain, combo->dev))
++		iommu_detach_device(combo->empty_domain, combo->dev);
++	else
++		dev_warn_ratelimited(combo->dev, "IOMMU not programmed\n");
++	pm_runtime_put_noidle(combo->dev);
++}
++EXPORT_SYMBOL_GPL(rockchip_vcodec_combo_claim);
++
++/**
++ * rockchip_vcodec_combo_release() - Release the memory port after a job
++ * @combo: the decoder's handle
++ *
++ * May be called in an interrupt handler.
++ */
++void rockchip_vcodec_combo_release(struct rockchip_vcodec_combo *combo)
++{
++	up(&combo_sem);
++}
++EXPORT_SYMBOL_GPL(rockchip_vcodec_combo_release);
+diff --git a/include/soc/rockchip/vcodec_combo.h b/include/soc/rockchip/vcodec_combo.h
+new file mode 100644
+index 0000000..3a1c913
+--- /dev/null
++++ b/include/soc/rockchip/vcodec_combo.h
+@@ -0,0 +1,43 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * The memory port that the PX30's video decoders share.
++ */
++#ifndef __SOC_ROCKCHIP_VCODEC_COMBO_H
++#define __SOC_ROCKCHIP_VCODEC_COMBO_H
++
++#include <linux/err.h>
++
++struct device;
++struct rockchip_vcodec_combo;
++
++enum rockchip_vcodec_combo_user {
++	ROCKCHIP_VCODEC_COMBO_VPU,	/* the Hantro VPU */
++	ROCKCHIP_VCODEC_COMBO_VDEC,	/* the HEVC decoder (rkvdec) */
++};
++
++#if IS_ENABLED(CONFIG_ROCKCHIP_VCODEC_COMBO)
++struct rockchip_vcodec_combo *
++devm_rockchip_vcodec_combo_get(struct device *dev,
++			       enum rockchip_vcodec_combo_user user);
++void rockchip_vcodec_combo_claim(struct rockchip_vcodec_combo *combo);
++void rockchip_vcodec_combo_release(struct rockchip_vcodec_combo *combo);
++#else
++static inline struct rockchip_vcodec_combo *
++devm_rockchip_vcodec_combo_get(struct device *dev,
++			       enum rockchip_vcodec_combo_user user)
++{
++	return ERR_PTR(-ENODEV);
++}
++
++static inline void
++rockchip_vcodec_combo_claim(struct rockchip_vcodec_combo *combo)
++{
++}
++
++static inline void
++rockchip_vcodec_combo_release(struct rockchip_vcodec_combo *combo)
++{
++}
++#endif
++
++#endif /* __SOC_ROCKCHIP_VCODEC_COMBO_H */

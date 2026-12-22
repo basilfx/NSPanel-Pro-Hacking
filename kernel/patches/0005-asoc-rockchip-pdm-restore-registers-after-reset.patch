@@ -1,0 +1,18 @@
+diff --git a/sound/soc/rockchip/rockchip_pdm.c b/sound/soc/rockchip/rockchip_pdm.c
+index c69cdd6f2..c87c25ce6 100644
+--- a/sound/soc/rockchip/rockchip_pdm.c
++++ b/sound/soc/rockchip/rockchip_pdm.c
+@@ -232,6 +232,13 @@ static int rockchip_pdm_hw_params(struct snd_pcm_substream *substream,
+ 		if (change) {
+ 			reset_control_assert(pdm->reset);
+ 			reset_control_deassert(pdm->reset);
++			/*
++			 * The reset restores the hardware's defaults, which
++			 * the cache does not know of, and the updates below
++			 * write only what changes: write the cache back.
++			 */
++			regcache_mark_dirty(pdm->regmap);
++			regcache_sync(pdm->regmap);
+ 			rockchip_pdm_rxctrl(pdm, 0);
+ 		}
+ 		clk_div = n / m;

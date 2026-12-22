@@ -1,0 +1,13 @@
+diff --git a/Makefile b/Makefile
+index 63c021cc4..b7e77bf3a 100644
+--- a/Makefile
++++ b/Makefile
+@@ -622,8 +622,6 @@ KBUILD_RUSTFLAGS := $(rust_common_flags) \
+ 		    -Crelocation-model=static \
+ 		    -Zfunction-sections=n \
+ 		    -Zmerge-functions=disabled \
+-		    -Zomit-crate-disambiguators=y \
+-		    -Zomit-impl-disambiguators=y \
+ 		    -Wclippy::float_arithmetic
+ KBUILD_RUSTFLAGS_OPTION_CHKS :=
+ 

@@ -1,0 +1,17 @@
+diff --git a/security/selinux/include/security.h b/security/selinux/include/security.h
+index 785dce082..65fa3cb28 100644
+--- a/security/selinux/include/security.h
++++ b/security/selinux/include/security.h
+@@ -51,7 +51,11 @@
+ 
+ /* Range of policy versions we understand*/
+ #define POLICYDB_VERSION_MIN POLICYDB_VERSION_BASE
+-#define POLICYDB_VERSION_MAX POLICYDB_VERSION_NEVERAUDIT
++/*
++ * Android 11's secilc accepts versions up to 32 only, and its init passes it
++ * the version in /sys/fs/selinux/policyvers, so report 32.
++ */
++#define POLICYDB_VERSION_MAX POLICYDB_VERSION_GLBLUB
+ 
+ /* Mask for just the mount related flags */
+ #define SE_MNTMASK 0x0f

@@ -1,0 +1,22 @@
+diff --git a/drivers/media/common/videobuf2/videobuf2-dma-contig.c b/drivers/media/common/videobuf2/videobuf2-dma-contig.c
+index 7123c5fae..60ac328f1 100644
+--- a/drivers/media/common/videobuf2/videobuf2-dma-contig.c
++++ b/drivers/media/common/videobuf2/videobuf2-dma-contig.c
+@@ -211,11 +211,16 @@ static int vb2_dc_alloc_non_coherent(struct vb2_dc_buf *buf)
+ {
+ 	struct vb2_queue *q = buf->vb->vb2_queue;
+ 
++	/*
++	 * dma_alloc_noncontiguous() takes no other attribute, and fails with
++	 * one: the buffer has no kernel mapping anyway (see below).
++	 */
+ 	buf->dma_sgt = dma_alloc_noncontiguous(buf->dev,
+ 					       buf->size,
+ 					       buf->dma_dir,
+ 					       GFP_KERNEL | q->gfp_flags,
+-					       buf->attrs);
++					       buf->attrs &
++					       DMA_ATTR_ALLOC_SINGLE_PAGES);
+ 	if (!buf->dma_sgt)
+ 		return -ENOMEM;
+ 
