@@ -24,6 +24,13 @@ firmware, or to repair an installation that does not boot, you have to open
 the panel and use its USB port or its serial console (UART). Once installed,
 the panel is updated over Wi-Fi, so it can stay in the wall.
 
+<p>
+    <img src="docs/app-list.png" alt="App list" width="180">
+    <img src="docs/quick-settings.png" alt="Quick settings" width="180">
+    <img src="docs/android-version.png" alt="Android version" width="180">
+    <img src="docs/dark-theme.png" alt="Dark theme" width="180">
+</p>
+
 This repository contains the kernel configuration and patches, the AOSP
 device tree and patches, and the scripts to build, install and update it. It
 does not distribute images, so you build your own.
