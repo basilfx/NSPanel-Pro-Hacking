@@ -17,15 +17,21 @@ with Android 8.1 and has no official upgrade. Android 17 is built from the
 Android Open Source Project ([AOSP][aosp]), with a recent Linux kernel and
 open-source graphics instead of the vendor's drivers.
 
-The panel keeps its stock bootloader. Once installed, it is updated over
-Wi-Fi, so it can stay in the wall.
+The panel keeps its stock bootloader, but the installation changes its
+partition layout. It merges the stock `kernel` and `boot` partitions, and
+renames `system` (see [How it works](#how-it-works)). To go back to the stock
+firmware, or to repair an installation that does not boot, you have to open
+the panel and use its USB port or its serial console (UART). Once installed,
+the panel is updated over Wi-Fi, so it can stay in the wall.
 
 This repository contains the kernel configuration and patches, the AOSP
 device tree and patches, and the scripts to build, install and update it. It
 does not distribute images, so you build your own.
 
 The earlier approach runs phh's generic Android 11 image on the stock kernel
-and vendor partition. It is on the [legacy][legacy] branch.
+and vendor partition. It is on the [legacy][legacy] branch, and it is the
+safer choice, because it only replaces the system partition and leaves the
+partition layout alone.
 
 ## Status
 
@@ -37,7 +43,8 @@ supported.
 Working:
 
 * Android 17 (`android-17.0.0_r2`), a `userdebug` build.
-* Display at 60 Hz, touch, and OpenGL ES 3.1 on the GPU (Mesa's Panfrost).
+* Display at 60 Hz, touch, and OpenGL ES 3.1 on the GPU, with Mesa's
+  open-source Panfrost driver instead of the vendor's Mali driver.
 * Wi-Fi and Bluetooth (RTL8723DS).
 * The speaker and the two microphones, with echo cancellation.
 * Hardware video decoding of H.264, MPEG-2 and VP8 up to 1920x1088, and of
@@ -45,7 +52,9 @@ Working:
   Assistant.
 * The light sensor (adaptive brightness) and the proximity sensor, which
   turns on the screen when someone walks up to the panel.
-* A night mode, which turns the screen off while Do Not Disturb is on.
+* A night mode, which turns the screen off while a mode that silences
+  notifications is on, such as Sleeping on a schedule, or Do Not Disturb
+  switched on by hand.
 * The dark theme from sunset to sunrise.
 * Home Assistant as the home screen.
 * adb over Wi-Fi, for known keys only.
