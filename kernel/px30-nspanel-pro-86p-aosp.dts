@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: (GPL-2.0-or-later OR MIT)
+/*
+ * Sonoff NSPanel Pro 86P running AOSP, on the Android common kernel
+ * android17-6.18, started by the stock U-Boot from a boot image v0 in the
+ * boot partition, or once from the recovery partition.
+ *
+ * The board itself is WallView's mainline device tree
+ * (px30-itead-nspanel-pro.dts, github.com/bzumik1/wallview at 45099d53,
+ * MIT). This file adds what Android needs, and the HEVC decoder.
+ */
+
+#include "px30-itead-nspanel-pro.dts"
+
+/ {
+	model = "Sonoff NSPanel Pro 86P (AOSP)";
+
+	/*
+	 * U-Boot prepends storagemedia, androidboot.mode, androidboot.serialno
+	 * and the boot image's command line, which adds androidboot.hardware.
+	 * AOSP's first stage init reads its fstab from the ramdisk, and only
+	 * creates /dev/block/by-name links for the boot devices; its super
+	 * partition is the stock system partition, renamed super. The ramdisk
+	 * also holds recovery, so a normal boot needs
+	 * androidboot.force_normal_boot=1, which a bootloader for boot image v4
+	 * would pass. SELinux enforces unless the boot image's command line says
+	 * otherwise (repack-boot-v0.sh). reboot=warm resets the SoC through PSCI
+	 * instead of the whole board through the PMIC (WallView's rk8xx patch),
+	 * which keeps the reboot reason for U-Boot: recovery, loader.
+	 *
+	 * The serial console shows errors only: it prints with interrupts off,
+	 * and a burst of messages once starved the GPU's interrupt until the
+	 * panel froze (init.nspanel.rc). An oops or a panic still prints
+	 * everything, and ramoops keeps the whole log. A task stuck for a
+	 * minute, a CPU stuck for 20 s, a hard lockup or an RCU stall panics,
+	 * so that ramoops keeps the log, and a panic restarts the panel after
+	 * 10 s. The hardware watchdog, fed by the kernel, covers a freeze of the
+	 * whole chip.
+	 */
+	chosen {
+		bootargs = "earlycon=uart8250,mmio32,0xff160000 console=ttyS2,1500000n8 loglevel=4 printk.devkmsg=on androidboot.boot_devices=ff390000.mmc androidboot.force_normal_boot=1 px30_dram_rate.boot_mhz=666 reboot=warm dw_wdt.start_at_boot=1 panic=10 nmi_watchdog=panic sysctl.kernel.panic_on_rcu_stall=1 sysctl.kernel.hung_task_timeout_secs=60 sysctl.kernel.hung_task_panic=1 softlockup_panic=1";
+	};
+
+	/* The stock trust firmware runs OP-TEE. */
+	firmware {
+		optee {
+			compatible = "linaro,optee-tz";
+			method = "smc";
+		};
+	};
+
+	/*
+	 * Use the stock kernel's ramoops layout, so that a stock kernel can read
+	 * what this one left after a panic, in /sys/fs/pstore.
+	 */
+	reserved-memory {
+		ramoops@110000 {
+			pmsg-size = <0x50000>;
+			ftrace-size = <0x0>;
+			/delete-property/ ecc-size;
+		};
+	};
+
+	/* The RK817's card, which AOSP's audio HAL opens as card 0. */
+	sound {
+		simple-audio-card,name = "NSPanel Pro";
+	};
+};
+
+/*
+ * The stock U-Boot applies the assigned clocks of the device tree it boots
+ * with. Setting the GPLL leaves aclk_peri at 1200 MHz and hclk_peri at
+ * 37.5 MHz (instead of 200 and 150), after which the kernel hangs bringing
+ * up the eMMC. The vendor device tree sets the bus clocks again right after
+ * the GPLL, from the pmucru node; mainline's cru depends on the pmucru, so
+ * that would fail in the kernel. The loader and U-Boot already run the GPLL
+ * at 1200 MHz and pclk_pmu at 100 MHz, so leave both alone, and assign only
+ * the NPLL in the cru, as the vendor device tree does: the bus clocks keep
+ * the rates U-Boot set, which are mainline's.
+ */
+&cru {
+	assigned-clocks = <&cru PLL_NPLL>;
+	assigned-clock-rates = <1188000000>;
+};
+
+&pmucru {
+	assigned-clocks = <&pmucru SCLK_WIFI_PMU>;
+	assigned-clock-rates = <26000000>;
+};
+
+/*
+ * The vendor kernel runs the CPUs up to 1512 MHz, at 1.35 V for the most
+ * leaky chips (its opp-microvolt-L0 and -L1), as mainline runs 1296 MHz.
+ * WallView has 1416 MHz as a turbo OPP, which cpufreq leaves out.
+ */
+&cpu0_opp_table {
+	opp-1416000000 {
+		opp-hz = /bits/ 64 <1416000000>;
+		opp-microvolt = <1350000 1350000 1350000>;
+		clock-latency-ns = <40000>;
+		/delete-property/ turbo-mode;
+	};
+	opp-1512000000 {
+		opp-hz = /bits/ 64 <1512000000>;
+		opp-microvolt = <1350000 1350000 1350000>;
+		clock-latency-ns = <40000>;
+	};
+};
+
+/*
+ * The GPU shares vdd_log with the DRAM controller, which runs at 666 MHz all
+ * the time (px30_dram_rate). With the GPU at 480 MHz (1.125 V) the whole
+ * chip froze under the GPU load of Android, also with vdd_log held at
+ * 1.125 V, so the GPU stops at 400 MHz. The board's vdd_log is never below
+ * 1.1 V, which mainline's lower GPU OPPs would ask for: give each a range
+ * that fits.
+ */
+&gpu_opp_table {
+	opp-200000000 {
+		opp-microvolt = <1100000 1100000 1350000>;
+	};
+	opp-300000000 {
+		opp-microvolt = <1100000 1100000 1350000>;
+	};
+	opp-400000000 {
+		opp-microvolt = <1100000 1100000 1350000>;
+	};
+	/delete-node/ opp-480000000;
+};
+
+/*
+ * A reboot into the recovery partition once (`adb reboot recovery-once`):
+ * for "recovery" Android's init first writes boot-recovery into misc, after
+ * which U-Boot would boot recovery every time, and without misc in the
+ * fstab it refuses to reboot.
+ */
+&pmugrf {
+	reboot-mode {
+		mode-recovery-once = <BOOT_RECOVERY>;
+	};
+};
+
+/*
+ * The reference of an echo canceller, as in the vendor's device tree: the
+ * codec's ADC records the speaker and sends its data as PDM on its I2S data
+ * output, which the PDM interface reads as data line sdi0 (the pin is that of
+ * I2S1's input otherwise). A capture of four channels of the PDM card is the
+ * reference (channels 0 and 1) and the two PDM microphones on sdi1 (2 and 3).
+ */
+&rk809 {
+	codec {
+		rockchip,adc-for-loopback;
+		rockchip,pdm-data-out;
+	};
+};
+
+&i2s1_2ch {
+	pinctrl-0 = <&i2s1_2ch_sclk &i2s1_2ch_lrck &i2s1_2ch_sdo>;
+};
+
+&pdm {
+	pinctrl-0 = <&pdm_clk0m1 &pdm_clk1 &pdm_sdi0m1 &pdm_sdi1 &pdm_sdi2
+		     &pdm_sdi3>;
+};
+
+/*
+ * The HEVC decoder, which px30.dtsi lacks: the RK3288's decoder (rkvdec) in
+ * a 1080p version, beside the VPU in its power domain and on its clocks. The
+ * two share one port to memory, which a bit in the GRF gives to one of them;
+ * both drivers switch it, and program their IOMMU, which responds only while
+ * its decoder has the port, for each job (drivers/soc/rockchip/vcodec_combo.c).
+ * The CABAC unit has no clock of its own.
+ */
+/ {
+	vdec: video-codec@ff440000 {
+		compatible = "rockchip,px30-vdec";
+		reg = <0x0 0xff440000 0x0 0x440>;
+		interrupts = <GIC_SPI 49 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cru ACLK_VPU>, <&cru HCLK_VPU>,
+			 <&cru SCLK_CORE_VPU>, <&cru SCLK_CORE_VPU>;
+		clock-names = "axi", "ahb", "cabac", "core";
+		assigned-clocks = <&cru SCLK_CORE_VPU>;
+		assigned-clock-rates = <300000000>;
+		iommus = <&vdec_mmu>;
+		power-domains = <&power PX30_PD_VPU>;
+		rockchip,grf = <&grf>;
+	};
+
+	vdec_mmu: iommu@ff440440 {
+		compatible = "rockchip,iommu";
+		reg = <0x0 0xff440440 0x0 0x40>, <0x0 0xff440480 0x0 0x40>;
+		interrupts = <GIC_SPI 50 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cru ACLK_VPU>, <&cru HCLK_VPU>;
+		clock-names = "aclk", "iface";
+		#iommu-cells = <0>;
+		power-domains = <&power PX30_PD_VPU>;
+		rockchip,disable-device-link-resume;
+	};
+};
+
+&vpu {
+	rockchip,grf = <&grf>;
+};
+
+&vpu_mmu {
+	rockchip,disable-device-link-resume;
+};

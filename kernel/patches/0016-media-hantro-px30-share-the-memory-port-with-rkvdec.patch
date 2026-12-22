@@ -1,0 +1,117 @@
+diff --git a/drivers/media/platform/verisilicon/hantro.h b/drivers/media/platform/verisilicon/hantro.h
+index e0fdc45..82885c6 100644
+--- a/drivers/media/platform/verisilicon/hantro.h
++++ b/drivers/media/platform/verisilicon/hantro.h
+@@ -30,6 +30,7 @@
+ struct hantro_ctx;
+ struct hantro_codec_ops;
+ struct hantro_postproc_ops;
++struct rockchip_vcodec_combo;
+ 
+ #define HANTRO_JPEG_ENCODER	BIT(0)
+ #define HANTRO_ENCODERS		0x0000ffff
+@@ -77,6 +78,7 @@ struct hantro_irq {
+  * @double_buffer:		core needs double buffering
+  * @legacy_regs:		core uses legacy register set
+  * @late_postproc:		postproc must be set up at the end of the job
++ * @vcodec_combo:		shares the memory port with the HEVC decoder (PX30)
+  */
+ struct hantro_variant {
+ 	unsigned int enc_offset;
+@@ -101,6 +103,7 @@ struct hantro_variant {
+ 	unsigned int double_buffer : 1;
+ 	unsigned int legacy_regs : 1;
+ 	unsigned int late_postproc : 1;
++	unsigned int vcodec_combo : 1;
+ };
+ 
+ /**
+@@ -191,6 +194,7 @@ hantro_vdev_to_func(struct video_device *vdev)
+  *			shared with interrupt handlers.
+  * @variant:		Hardware variant-specific parameters.
+  * @watchdog_work:	Delayed work for hardware timeout handling.
++ * @combo:		The memory port shared with the HEVC decoder, or NULL.
+  */
+ struct hantro_dev {
+ 	struct v4l2_device v4l2_dev;
+@@ -211,6 +215,7 @@ struct hantro_dev {
+ 	spinlock_t irqlock;
+ 	const struct hantro_variant *variant;
+ 	struct delayed_work watchdog_work;
++	struct rockchip_vcodec_combo *combo;
+ };
+ 
+ /**
+diff --git a/drivers/media/platform/verisilicon/hantro_drv.c b/drivers/media/platform/verisilicon/hantro_drv.c
+index 05be6f7..dc1acde 100644
+--- a/drivers/media/platform/verisilicon/hantro_drv.c
++++ b/drivers/media/platform/verisilicon/hantro_drv.c
+@@ -23,6 +23,7 @@
+ #include <media/v4l2-mem2mem.h>
+ #include <media/videobuf2-core.h>
+ #include <media/videobuf2-vmalloc.h>
++#include <soc/rockchip/vcodec_combo.h>
+ 
+ #include "hantro_v4l2.h"
+ #include "hantro.h"
+@@ -89,6 +90,9 @@ static void hantro_job_finish(struct hantro_dev *vpu,
+ 			      struct hantro_ctx *ctx,
+ 			      enum vb2_buffer_state result)
+ {
++	if (vpu->combo)
++		rockchip_vcodec_combo_release(vpu->combo);
++
+ 	pm_runtime_put_autosuspend(vpu->dev);
+ 
+ 	clk_bulk_disable(vpu->variant->num_clocks, vpu->clocks);
+@@ -175,6 +179,9 @@ static void device_run(void *priv)
+ 	src = hantro_get_src_buf(ctx);
+ 	dst = hantro_get_dst_buf(ctx);
+ 
++	if (ctx->dev->combo)
++		rockchip_vcodec_combo_claim(ctx->dev->combo);
++
+ 	ret = pm_runtime_resume_and_get(ctx->dev->dev);
+ 	if (ret < 0)
+ 		goto err_cancel_job;
+@@ -191,6 +198,8 @@ static void device_run(void *priv)
+ 	return;
+ 
+ err_cancel_job:
++	if (ctx->dev->combo)
++		rockchip_vcodec_combo_release(ctx->dev->combo);
+ 	hantro_job_finish_no_pm(ctx->dev, ctx, VB2_BUF_STATE_ERROR);
+ }
+ 
+@@ -1161,6 +1170,17 @@ static int hantro_probe(struct platform_device *pdev)
+ 		}
+ 	}
+ 
++	/* Without rockchip,grf the port stays as it is: the VPU's after boot. */
++	if (vpu->variant->vcodec_combo) {
++		vpu->combo = devm_rockchip_vcodec_combo_get(vpu->dev,
++							    ROCKCHIP_VCODEC_COMBO_VPU);
++		if (PTR_ERR(vpu->combo) == -ENODEV)
++			vpu->combo = NULL;
++		else if (IS_ERR(vpu->combo))
++			return dev_err_probe(vpu->dev, PTR_ERR(vpu->combo),
++					     "Could not share the memory port\n");
++	}
++
+ 	if (vpu->variant->init) {
+ 		ret = vpu->variant->init(vpu);
+ 		if (ret) {
+diff --git a/drivers/media/platform/verisilicon/rockchip_vpu_hw.c b/drivers/media/platform/verisilicon/rockchip_vpu_hw.c
+index 02673be..dd969ff 100644
+--- a/drivers/media/platform/verisilicon/rockchip_vpu_hw.c
++++ b/drivers/media/platform/verisilicon/rockchip_vpu_hw.c
+@@ -799,7 +799,8 @@ const struct hantro_variant px30_vpu_variant = {
+ 	.num_irqs = ARRAY_SIZE(rockchip_vpu2_irqs),
+ 	.init = rk3036_vpu_hw_init,
+ 	.clk_names = rockchip_vpu_clk_names,
+-	.num_clocks = ARRAY_SIZE(rockchip_vpu_clk_names)
++	.num_clocks = ARRAY_SIZE(rockchip_vpu_clk_names),
++	.vcodec_combo = true,
+ };
+ 
+ const struct hantro_variant rk3588_vpu981_variant = {

@@ -1,0 +1,17 @@
+diff --git a/drivers/media/platform/rockchip/rkvdec/rkvdec.c b/drivers/media/platform/rockchip/rkvdec/rkvdec.c
+index 8f7097b..aeb7286 100644
+--- a/drivers/media/platform/rockchip/rkvdec/rkvdec.c
++++ b/drivers/media/platform/rockchip/rkvdec/rkvdec.c
+@@ -1024,6 +1024,12 @@ static int rkvdec_queue_init(void *priv,
+ 	dst_vq->mem_ops = &vb2_dma_contig_memops;
+ 	dst_vq->dma_attrs = DMA_ATTR_ALLOC_SINGLE_PAGES |
+ 			    DMA_ATTR_NO_KERNEL_MAPPING;
++	/*
++	 * Decoded pictures that the CPU reads, for example to copy them, may be
++	 * cached (V4L2_MEMORY_FLAG_NON_COHERENT): videobuf2 makes them coherent
++	 * when they are queued and dequeued.
++	 */
++	dst_vq->allow_cache_hints = 1;
+ 	dst_vq->type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
+ 	dst_vq->io_modes = VB2_MMAP | VB2_DMABUF;
+ 	dst_vq->drv_priv = ctx;

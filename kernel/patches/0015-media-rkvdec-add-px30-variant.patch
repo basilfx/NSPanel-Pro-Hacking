@@ -1,0 +1,169 @@
+diff --git a/drivers/media/platform/rockchip/rkvdec/rkvdec.c b/drivers/media/platform/rockchip/rkvdec/rkvdec.c
+index 100f126..8f7097b 100644
+--- a/drivers/media/platform/rockchip/rkvdec/rkvdec.c
++++ b/drivers/media/platform/rockchip/rkvdec/rkvdec.c
+@@ -25,6 +25,7 @@
+ #include <media/v4l2-mem2mem.h>
+ #include <media/videobuf2-core.h>
+ #include <media/videobuf2-vmalloc.h>
++#include <soc/rockchip/vcodec_combo.h>
+ 
+ #include "rkvdec.h"
+ #include "rkvdec-regs.h"
+@@ -122,9 +123,22 @@ static int rkvdec_try_ctrl(struct v4l2_ctrl *ctrl)
+ {
+ 	struct rkvdec_ctx *ctx = container_of(ctrl->handler, struct rkvdec_ctx, ctrl_hdl);
+ 	const struct rkvdec_coded_fmt_desc *desc = ctx->coded_fmt_desc;
++	enum rkvdec_image_fmt image_fmt;
++	int ret;
+ 
+-	if (desc->ops->try_ctrl)
+-		return desc->ops->try_ctrl(ctx, ctrl);
++	if (desc->ops->try_ctrl) {
++		ret = desc->ops->try_ctrl(ctx, ctrl);
++		if (ret)
++			return ret;
++	}
++
++	/* A picture the decoder cannot write, such as 10 bits on the PX30. */
++	if (desc->ops->get_image_fmt) {
++		image_fmt = desc->ops->get_image_fmt(ctx, ctrl);
++		if (image_fmt != RKVDEC_IMG_FMT_ANY &&
++		    !rkvdec_enum_decoded_fmt(ctx, 0, image_fmt))
++			return -EINVAL;
++	}
+ 
+ 	return 0;
+ }
+@@ -220,6 +234,13 @@ static const struct rkvdec_decoded_fmt_desc rkvdec_hevc_decoded_fmts[] = {
+ 	},
+ };
+ 
++static const struct rkvdec_decoded_fmt_desc rkvdec_hevc_1080p_decoded_fmts[] = {
++	{
++		.fourcc = V4L2_PIX_FMT_NV12,
++		.image_fmt = RKVDEC_IMG_FMT_420_8BIT,
++	},
++};
++
+ static const struct rkvdec_ctrl_desc rkvdec_h264_ctrl_descs[] = {
+ 	{
+ 		.cfg.id = V4L2_CID_STATELESS_H264_DECODE_PARAMS,
+@@ -330,6 +351,27 @@ static const struct rkvdec_coded_fmt_desc rkvdec_coded_fmts[] = {
+ 		.decoded_fmts = rkvdec_hevc_decoded_fmts,
+ 		.capability = RKVDEC_CAPABILITY_HEVC,
+ 	},
++	/*
++	 * The PX30's decoder: its line buffer holds 1920 pixels, and no larger
++	 * area either (as Rockchip's MPP knows: h265d_pps_check, which also
++	 * limits the height to 1088 with tiles), and it writes 8 bits only.
++	 */
++	{
++		.fourcc = V4L2_PIX_FMT_HEVC_SLICE,
++		.frmsize = {
++			.min_width = 64,
++			.max_width = 1920,
++			.step_width = 64,
++			.min_height = 64,
++			.max_height = 1920,
++			.step_height = 16,
++		},
++		.ctrls = &rkvdec_hevc_ctrls,
++		.ops = &rkvdec_hevc_fmt_ops,
++		.num_decoded_fmts = ARRAY_SIZE(rkvdec_hevc_1080p_decoded_fmts),
++		.decoded_fmts = rkvdec_hevc_1080p_decoded_fmts,
++		.capability = RKVDEC_CAPABILITY_HEVC_1080P,
++	},
+ 	{
+ 		.fourcc = V4L2_PIX_FMT_H264_SLICE,
+ 		.frmsize = {
+@@ -873,6 +915,8 @@ static void rkvdec_job_finish(struct rkvdec_ctx *ctx,
+ {
+ 	struct rkvdec_dev *rkvdec = ctx->dev;
+ 
++	if (rkvdec->combo)
++		rockchip_vcodec_combo_release(rkvdec->combo);
+ 	pm_runtime_put_autosuspend(rkvdec->dev);
+ 	rkvdec_job_finish_no_pm(ctx, result);
+ }
+@@ -924,8 +968,13 @@ static void rkvdec_device_run(void *priv)
+ 	if (WARN_ON(!desc))
+ 		return;
+ 
++	if (rkvdec->combo)
++		rockchip_vcodec_combo_claim(rkvdec->combo);
++
+ 	ret = pm_runtime_resume_and_get(rkvdec->dev);
+ 	if (ret < 0) {
++		if (rkvdec->combo)
++			rockchip_vcodec_combo_release(rkvdec->combo);
+ 		rkvdec_job_finish_no_pm(ctx, VB2_BUF_STATE_ERROR);
+ 		return;
+ 	}
+@@ -1237,6 +1286,12 @@ static const struct rkvdec_variant rk3288_rkvdec_variant = {
+ 	.capabilities = RKVDEC_CAPABILITY_HEVC,
+ };
+ 
++static const struct rkvdec_variant px30_rkvdec_variant = {
++	.num_regs = 68,
++	.capabilities = RKVDEC_CAPABILITY_HEVC_1080P,
++	.quirks = RKVDEC_QUIRK_VCODEC_COMBO,
++};
++
+ static const struct rkvdec_variant rk3328_rkvdec_variant = {
+ 	.num_regs = 109,
+ 	.capabilities = RKVDEC_CAPABILITY_HEVC |
+@@ -1253,6 +1308,10 @@ static const struct rkvdec_variant rk3399_rkvdec_variant = {
+ };
+ 
+ static const struct of_device_id of_rkvdec_match[] = {
++	{
++		.compatible = "rockchip,px30-vdec",
++		.data = &px30_rkvdec_variant,
++	},
+ 	{
+ 		.compatible = "rockchip,rk3288-vdec",
+ 		.data = &rk3288_rkvdec_variant,
+@@ -1311,6 +1370,14 @@ static int rkvdec_probe(struct platform_device *pdev)
+ 	if (IS_ERR(rkvdec->regs))
+ 		return PTR_ERR(rkvdec->regs);
+ 
++	if (variant->quirks & RKVDEC_QUIRK_VCODEC_COMBO) {
++		rkvdec->combo =
++			devm_rockchip_vcodec_combo_get(&pdev->dev, ROCKCHIP_VCODEC_COMBO_VDEC);
++		if (IS_ERR(rkvdec->combo))
++			return dev_err_probe(&pdev->dev, PTR_ERR(rkvdec->combo),
++					     "Could not share the memory port\n");
++	}
++
+ 	ret = dma_set_coherent_mask(&pdev->dev, DMA_BIT_MASK(32));
+ 	if (ret) {
+ 		dev_err(&pdev->dev, "Could not set DMA coherent mask.\n");
+diff --git a/drivers/media/platform/rockchip/rkvdec/rkvdec.h b/drivers/media/platform/rockchip/rkvdec/rkvdec.h
+index 566e06f..84e7d63 100644
+--- a/drivers/media/platform/rockchip/rkvdec/rkvdec.h
++++ b/drivers/media/platform/rockchip/rkvdec/rkvdec.h
+@@ -25,10 +25,15 @@
+ #define RKVDEC_CAPABILITY_HEVC		BIT(0)
+ #define RKVDEC_CAPABILITY_H264		BIT(1)
+ #define RKVDEC_CAPABILITY_VP9		BIT(2)
++/* HEVC up to 1920 wide, 8 bits only (PX30) */
++#define RKVDEC_CAPABILITY_HEVC_1080P	BIT(3)
+ 
+ #define RKVDEC_QUIRK_DISABLE_QOS	BIT(0)
++/* The memory port is shared with the VPU (PX30). */
++#define RKVDEC_QUIRK_VCODEC_COMBO	BIT(1)
+ 
+ struct rkvdec_ctx;
++struct rockchip_vcodec_combo;
+ 
+ struct rkvdec_ctrl_desc {
+ 	struct v4l2_ctrl_config cfg;
+@@ -125,6 +130,7 @@ struct rkvdec_dev {
+ 	struct delayed_work watchdog_work;
+ 	struct iommu_domain *empty_domain;
+ 	const struct rkvdec_variant *variant;
++	struct rockchip_vcodec_combo *combo;
+ };
+ 
+ struct rkvdec_ctx {

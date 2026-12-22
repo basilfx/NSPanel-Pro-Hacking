@@ -1,0 +1,93 @@
+diff --git a/sound/soc/codecs/rk817_codec.c b/sound/soc/codecs/rk817_codec.c
+--- a/sound/soc/codecs/rk817_codec.c
++++ b/sound/soc/codecs/rk817_codec.c
+@@ -21,6 +21,8 @@
+ #define RK817_MIC_BOOST_R_SHIFT		0
+ #define RK817_MIC_BOOST_MAX		0x3
+ #define RK817_MIC_BOOST_L_MASK		(RK817_MIC_BOOST_MAX << RK817_MIC_BOOST_L_SHIFT)
++#define RK817_MIC_BOOST_R_MASK		(RK817_MIC_BOOST_MAX << RK817_MIC_BOOST_R_SHIFT)
++#define RK817_PDM_EN_SHIFT		3
+ 
+ struct rk817_codec_priv {
+ 	struct snd_soc_component *component;
+@@ -28,6 +30,8 @@
+ 	struct clk *mclk;
+ 	unsigned int stereo_sysclk;
+ 	bool mic_in_differential;
++	bool pdm_data_out;
++	bool adc_for_loopback;
+ };
+ 
+ /*
+@@ -47,8 +51,22 @@
+ 	snd_soc_component_write(component, RK817_CODEC_DDAC_SR_LMT0, 0x02);
+ 	snd_soc_component_write(component, RK817_CODEC_DADC_SR_ACL0, 0x02);
+ 	snd_soc_component_write(component, RK817_CODEC_DTOP_VUCTIME, 0xf4);
+-	snd_soc_component_update_bits(component, RK817_CODEC_AMIC_CFG0, RK817_MIC_BOOST_L_MASK,
+-		RK817_MIC_BOOST_L_MASK);
++	if (rk817->adc_for_loopback) {
++		/* The ADC records the speaker's output: no gain, as in the vendor driver. */
++		snd_soc_component_update_bits(component, RK817_CODEC_AMIC_CFG0,
++			RK817_MIC_BOOST_L_MASK | RK817_MIC_BOOST_R_MASK, 0);
++		snd_soc_component_write(component, RK817_CODEC_DMIC_PGA_GAIN, 0x66);
++		snd_soc_component_write(component, RK817_CODEC_DADC_VOLL, 0x00);
++		snd_soc_component_write(component, RK817_CODEC_DADC_VOLR, 0x00);
++	} else {
++		snd_soc_component_update_bits(component, RK817_CODEC_AMIC_CFG0,
++			RK817_MIC_BOOST_L_MASK, RK817_MIC_BOOST_L_MASK);
++	}
++	/* Before the DAPM routes are added, which read the switch from it. */
++	if (rk817->pdm_data_out) {
++		snd_soc_component_update_bits(component, RK817_CODEC_DI2S_CKM,
++			BIT(RK817_PDM_EN_SHIFT), BIT(RK817_PDM_EN_SHIFT));
++	}
+ 	if (rk817->mic_in_differential) {
+ 		snd_soc_component_update_bits(component, RK817_CODEC_AMIC_CFG0, MIC_DIFF_MASK,
+ 			MIC_DIFF_EN);
+@@ -118,6 +136,14 @@
+ static const struct snd_kcontrol_new dac_mux =
+ 	SOC_DAPM_ENUM("Playback Mux", dac_enum);
+ 
++/*
++ * The ADC's data as PDM on the I2S data output, for a PDM interface of the SoC instead of its I2S
++ * input, for example as the reference of an echo canceller next to PDM microphones when the ADC
++ * records the speaker. While it is on, the ADC is powered without a capture stream.
++ */
++static const struct snd_kcontrol_new pdm_out_switch =
++	SOC_DAPM_SINGLE("Switch", RK817_CODEC_DI2S_CKM, RK817_PDM_EN_SHIFT, 1, 0);
++
+ static const struct snd_soc_dapm_widget rk817_dapm_widgets[] = {
+ 
+ 	/* capture/playback common */
+@@ -176,6 +202,10 @@
+ 	/* Mux for input/output path selection */
+ 	SND_SOC_DAPM_MUX("Playback Mux", SND_SOC_NOPM, 1, 0, &dac_mux),
+ 
++	/* ADC data out as PDM */
++	SND_SOC_DAPM_SWITCH("PDM Out", SND_SOC_NOPM, 0, 0, &pdm_out_switch),
++	SND_SOC_DAPM_OUTPUT("PDMO"),
++
+ 	/* Pins for Simple Card Bindings */
+ 	SND_SOC_DAPM_INPUT("MICL"),
+ 	SND_SOC_DAPM_INPUT("MICR"),
+@@ -219,6 +249,11 @@
+ 	{"MICR", NULL, "I2S TX3 Right Justified"},
+ 	{"ADC R", NULL, "MICR"},
+ 
++	/* ADC data out as PDM */
++	{"PDM Out", "Switch", "ADC L"},
++	{"PDM Out", "Switch", "ADC R"},
++	{"PDMO", NULL, "PDM Out"},
++
+ 	/* playback path */
+ 	/* speaker path */
+ 	{"SPK DAC", NULL, "LDO Regulator"},
+@@ -466,6 +501,8 @@
+ 
+ 	rk817->mic_in_differential =
+ 			of_property_read_bool(node, "rockchip,mic-in-differential");
++	rk817->pdm_data_out = of_property_read_bool(node, "rockchip,pdm-data-out");
++	rk817->adc_for_loopback = of_property_read_bool(node, "rockchip,adc-for-loopback");
+ 
+ 	of_node_put(node);
+ }

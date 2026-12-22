@@ -1,0 +1,22 @@
+diff --git a/drivers/power/reset/reboot-mode.c b/drivers/power/reset/reboot-mode.c
+index fba53f638..d1b368ac4 100644
+--- a/drivers/power/reset/reboot-mode.c
++++ b/drivers/power/reset/reboot-mode.c
+@@ -45,6 +45,17 @@ static unsigned int get_reboot_mode_magic(struct reboot_mode_driver *reboot,
+ 		if (!strcmp(info->mode, cmd_))
+ 			return info->magic;
+ 
++	/*
++	 * Android's init reboots with "bootloader,<reason>" after a fatal
++	 * error: treat a mode followed by a comma as that mode.
++	 */
++	list_for_each_entry(info, &reboot->head, list) {
++		size_t len = strlen(info->mode);
++
++		if (!strncmp(info->mode, cmd, len) && cmd[len] == ',')
++			return info->magic;
++	}
++
+ 	return 0;
+ }
+ 
