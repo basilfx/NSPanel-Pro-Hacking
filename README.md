@@ -2,6 +2,7 @@
 
   * [Introduction](#introduction)
   * [Status](#status)
+  * [Performance](#performance)
   * [How it works](#how-it-works)
   * [Documentation](#documentation)
   * [Requirements](#requirements)
@@ -42,7 +43,7 @@ partition layout alone.
 
 ## Status
 
-Tested on one NSPanel Pro 86 (NSPanel86PW/NSPanel86PB, Rockchip PX30, 2 GB
+Tested on one NSPanel Pro 86 (NSPanel86PW/NSPanel86PB, Rockchip PX30, 2 GiB
 RAM, 480x480 display) with the stock bootloader. Other models, such as the
 NSPanel Pro 120 and the NSPanel Pro Gen 2, use different hardware and are not
 supported.
@@ -71,6 +72,64 @@ Working:
 Not supported:
 
 * Zigbee. The Silicon Labs radio is not set up.
+
+## Performance
+
+Take these numbers as an indication of what to expect. Most of them depend on
+what the panel runs: the Home Assistant dashboard, the versions of the Home
+Assistant app and of the WebView that draws the dashboard, and any other
+apps.
+
+They were measured on one panel in the wall, with the Home Assistant app in
+front, and vary a little between runs. The panel ran Android 17 (build
+CP4A.261205.010 of `android-17.0.0_r2`), kernel 6.18.39, Mesa 26.3.2, Home
+Assistant 2026.11.1 (minimal) and Google's WebView 160.0.8195.60. The scroll
+test also ran with the WebView that AOSP comes with, 149.0.7827.5.
+
+The scroll test swipes a Home Assistant dashboard 20 times up and 20 times
+down, and reads the app's frame times with `dumpsys gfxinfo`. The Android 11
+column is phh's generic image from the [legacy][legacy] branch, with the
+stock kernel and Mali driver. It was measured with the same test on the same
+panel, with the Home Assistant app and dashboard it had then. The two WebView
+columns are Android 17, with five runs each.
+
+| Scrolling               | Android 11 (legacy) | WebView 149  | WebView 160  |
+|-------------------------|---------------------|--------------|--------------|
+| Frames drawn per second | 20.9                | 38.8 to 40.1 | 39.5 to 39.8 |
+| Frame time, p50         | 25 ms               | 13 to 14 ms  | 12 ms        |
+| Frame time, p90         | 32 ms               | 15 to 24 ms  | 14 to 15 ms  |
+| Frame time, p99         | 48 ms               | 18 to 32 ms  | 18 to 19 ms  |
+
+WebView 149 is at its slowest in the first run after Home Assistant starts,
+with a p90 of 21 to 24 ms. In the runs after that, its p90 is 15 ms.
+
+The video test decodes clips of 10 seconds at 25 frames per second, as fast
+as possible and to a surface, with the panel's hardware decoders and with
+AOSP's software decoders. The clips are made with FFmpeg from a moving test
+pattern with noise: H.264 at 2 Mbit/s (720p) and 4 Mbit/s (1080p), HEVC and
+VP8 at 4 Mbit/s, and MPEG-2 at 8 Mbit/s. The last column is the CPU use while
+playing at 25 frames per second, summed over the four cores and all
+processes.
+
+| Video          | Hardware | Software | CPU at 25 fps, hardware |
+|----------------|----------|----------|-------------------------|
+| H.264, 720p    | 131 fps  | 53 fps   | 0.8 cores               |
+| H.264, 1080p   | 74 fps   | 27 fps   | 1.0 to 1.2 cores        |
+| HEVC, 1080p    | 79 fps   | 34 fps   | 1.1 to 1.2 cores        |
+| VP8, 1080p     | 32 fps   | 27 fps   | 1.1 cores               |
+| MPEG-2, 1080p  | 89 fps   | -        | 1.1 cores               |
+
+For comparison, the idle panel uses 0.1 core, and software decoding of 1080p
+H.264 at 25 frames per second takes 2.4 cores. With hardware decoding, the
+CPU still copies every decoded picture (see [docs/kernel.md](docs/kernel.md)).
+
+Home Assistant appears 55 seconds after `adb reboot`. The kernel starts 5
+seconds after the command. Counted from there, the boot animation ends after
+32 seconds, and Home Assistant opens after about 46 seconds.
+
+Android sees 1.9 GiB of memory. About four minutes after a boot, with Home
+Assistant open, 1.0 GiB of it is available. The app takes 178 MiB, and its
+WebView another 155 MiB.
 
 ## How it works
 
@@ -117,8 +176,8 @@ partition.
   [sideloading guide][blakadder-sideload] of blakadder for gaining adb
   access.
 * A computer running Linux with Podman, `adb` and
-  [`rkdeveloptool`][rkdeveloptool], and room for an AOSP build: about 300 GB
-  of disk space, and 64 GB of RAM, as AOSP recommends.
+  [`rkdeveloptool`][rkdeveloptool], and room for an AOSP build: about 260 GiB
+  of disk space, and 64 GiB of RAM, as AOSP recommends.
 * For the first installation, a USB data cable and a screwdriver, to connect
   the panel's internal USB port. Updates afterwards go over Wi-Fi.
 
