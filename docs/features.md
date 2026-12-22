@@ -112,10 +112,12 @@ further away, you may need a longer screen timeout (Settings, Display).
 ## Night mode
 
 By day, "stay awake while charging" is on, so the screen dims after its
-timeout instead of turning off. At night it turns off: the same app switches
-"stay awake" off while Do Not Disturb is on, by its schedule or by hand. Set
-a schedule in Settings, Modes, for example "Sleeping" from 23:00 to 07:00.
-Any mode that silences notifications counts.
+timeout instead of turning off. At night, the same app switches "stay
+awake" off, so the screen turns off after its timeout. It is night while a
+mode that silences notifications is on (Settings, Modes). Do Not Disturb is
+such a mode, but you can only switch it on by hand. For a schedule, use a
+mode such as "Sleeping", for example from 00:00 to 07:00. By default, a
+scheduled mode also ends when an alarm goes off, and the night ends with it.
 
 At night, walking up to the panel or touching it turns the screen on, and it
 turns off again a minute after the last activity. A touch on a screen that is
