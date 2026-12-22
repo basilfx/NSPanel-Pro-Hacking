@@ -1,0 +1,4 @@
+<!-- The device manifest. The HALs declare themselves in their own fragments
+     (/vendor/etc/vintf/manifest/), which only count next to this file. -->
+<manifest version="1.0" type="device" target-level="8">
+</manifest>

@@ -1,0 +1,8 @@
+# Options of the graphics drivers (property_contexts).
+vendor_public_prop(vendor_graphics_driver_prop)
+get_prop(domain, vendor_graphics_driver_prop)
+
+# The ALSA card and device of the microphones (property_contexts).
+vendor_internal_prop(vendor_audio_primary_prop)
+set_prop(vendor_init, vendor_audio_primary_prop)
+get_prop(hal_audio_default, vendor_audio_primary_prop)

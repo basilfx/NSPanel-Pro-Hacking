@@ -1,0 +1,5 @@
+gpu_access(system_server)
+
+# Without a Wi-Fi HAL, WifiNative takes the interface name from
+# wifi.interface (device.mk).
+get_prop(system_server, wifi_hal_prop)

@@ -1,0 +1,33 @@
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+// AOSP's example sensors HAL with the panel's light and proximity sensor
+// instead of its simulated sensors (Sensor.cpp).
+cc_binary {
+    name: "android.hardware.sensors-service.nspanel",
+    relative_install_path: "hw",
+    init_rc: ["sensors-nspanel.rc"],
+    vintf_fragments: ["sensors-nspanel.xml"],
+    vendor: true,
+    shared_libs: [
+        "libbinder_ndk",
+        "liblog",
+    ],
+    static_libs: [
+        "android.hardware.common-V2-ndk",
+        "android.hardware.common.fmq-V1-ndk",
+        "android.hardware.sensors-V3-ndk",
+        "android.system.suspend-V1-ndk",
+        "libbase",
+        "libcutils",
+        "libfmq",
+        "libpower",
+        "libutils",
+    ],
+    srcs: [
+        "main.cpp",
+        "Sensor.cpp",
+        "Sensors.cpp",
+    ],
+}

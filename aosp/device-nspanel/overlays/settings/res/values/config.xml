@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings on a panel that runs from the mains and has no battery. -->
+<resources>
+    <!-- No battery page. -->
+    <bool name="config_show_top_level_battery">false</bool>
+</resources>

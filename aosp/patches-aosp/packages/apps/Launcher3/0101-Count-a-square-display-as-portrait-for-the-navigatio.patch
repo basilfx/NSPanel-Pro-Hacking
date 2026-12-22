@@ -1,0 +1,48 @@
+From 0d68ff8a2c717614f9ba92dc91bbc21001cbb081 Mon Sep 17 00:00:00 2001
+From: NSPanel AOSP build <build@localhost>
+Date: Sun, 20 Dec 2026 22:42:34 +0100
+Subject: [PATCH] Count a square display as portrait for the navigation bar's
+ insets
+
+Launcher3 draws the 3-button navigation bar itself and estimates the
+insets it leaves: a display that is not taller than wide counted as
+landscape, with the bar at the side and no inset at the bottom. The
+system keeps the bar at the bottom of a square display, as it only
+moves it to the side when width and height differ, so on the NSPanel
+Pro's 480 x 480 display the hotseat's search bar lay under the
+navigation buttons. Count a square display as portrait.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I5ef90a96d9d12a5c69dd98665aaa9d9abf7928ab
+---
+ .../android/launcher3/util/window/WindowManagerProxy.java  | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/src/com/android/launcher3/util/window/WindowManagerProxy.java b/src/com/android/launcher3/util/window/WindowManagerProxy.java
+index d52c791..3c5513d 100644
+--- a/src/com/android/launcher3/util/window/WindowManagerProxy.java
++++ b/src/com/android/launcher3/util/window/WindowManagerProxy.java
+@@ -171,7 +171,9 @@ public class WindowManagerProxy {
+ 
+         boolean isLargeScreen = config.smallestScreenWidthDp > MIN_TABLET_WIDTH;
+         boolean isGesture = isGestureNav(context);
+-        boolean isPortrait = config.screenHeightDp > config.screenWidthDp;
++        // A square display counts as portrait: the system keeps its navigation bar at the
++        // bottom, as it only moves the bar to the side when width and height differ.
++        boolean isPortrait = config.screenHeightDp >= config.screenWidthDp;
+ 
+         int bottomNav = isLargeScreen
+                 ? 0
+@@ -367,7 +369,8 @@ public class WindowManagerProxy {
+             Rect bounds = new Rect(0, 0, tempSize.x, tempSize.y);
+ 
+             int navBarHeight, navbarWidth, statusBarHeight;
+-            if (tempSize.y > tempSize.x) {
++            // A square display as portrait, as in normalizeWindowInsets().
++            if (tempSize.y >= tempSize.x) {
+                 navBarHeight = navBarHeightPortrait;
+                 navbarWidth = 0;
+                 statusBarHeight = statusBarHeightPortrait;
+-- 
+2.55.0
+

@@ -1,0 +1,2 @@
+# init.nspanel.rc holds a wake lock: a wall panel never suspends.
+allow vendor_init self:capability2 block_suspend;

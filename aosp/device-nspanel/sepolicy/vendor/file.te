@@ -1,0 +1,12 @@
+# /dev/dri itself; its nodes are AOSP's gpu_device.
+type dri_device, dev_type;
+
+# The backlight (genfs_contexts), which drm_hwcomposer drives.
+type sysfs_backlight, sysfs_type, fs_type;
+
+# The light and proximity sensor (genfs_contexts), which the sensors HAL reads
+# and sets.
+type sysfs_light_proximity, sysfs_type, fs_type;
+
+# The video decoders (genfs_contexts), which the Codec2 service finds in sysfs.
+type sysfs_video_codec, sysfs_type, fs_type;

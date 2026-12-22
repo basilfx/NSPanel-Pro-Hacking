@@ -1,0 +1,86 @@
+From b09f223290c6247eade4c1969335caf757f041d7 Mon Sep 17 00:00:00 2001
+From: NSPanel AOSP build <build@localhost>
+Date: Mon, 21 Dec 2026 17:15:37 +0100
+Subject: [PATCH] UiModeManager: optionally apply automatic night mode at once
+
+An automatic night mode, from sunset to sunrise or at custom times,
+changes the theme only when the screen turns off or a dream starts, so
+that it does not change while someone looks at the screen. On a device
+whose screen stays on, such as a wall panel that only dims, the change
+waits until the screen next turns off: the dark theme then comes hours
+after sunset, and stays until hours after sunrise.
+config_applyAutomaticNightModeImmediately applies such changes at once.
+It is off by default, so nothing changes unless a device overlays it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I2027bbcda5b27f8767d5d293cb1c447540dd6a8e
+---
+ core/res/res/values/config.xml                             | 6 ++++++
+ core/res/res/values/symbols.xml                            | 1 +
+ .../core/java/com/android/server/UiModeManagerService.java | 7 ++++++-
+ 3 files changed, 13 insertions(+), 1 deletion(-)
+
+diff --git a/core/res/res/values/config.xml b/core/res/res/values/config.xml
+index 4fffce775..9dbe29c7a 100644
+--- a/core/res/res/values/config.xml
++++ b/core/res/res/values/config.xml
+@@ -931,6 +931,12 @@
+     -->
+     <integer name="config_defaultNightMode">1</integer>
+ 
++    <!-- Whether an automatic night mode (from sunset to sunrise, or at custom times) changes at
++         once, also while the screen is on. By default a change waits until the screen turns off
++         or a dream starts, so that the theme does not change while someone looks at it; on a
++         device whose screen stays on, such as a wall panel, it would wait for hours. -->
++    <bool name="config_applyAutomaticNightModeImmediately">false</bool>
++
+      <!-- Boolean indicating whether Color Inversion is enabled within the Setup Wizard flow.
+          This flag is disabled by default. -->
+     <bool name="config_enableColorInversionInSetupWizard">false</bool>
+diff --git a/core/res/res/values/symbols.xml b/core/res/res/values/symbols.xml
+index d5696a31d..a968c92c2 100644
+--- a/core/res/res/values/symbols.xml
++++ b/core/res/res/values/symbols.xml
+@@ -3195,6 +3195,7 @@
+   <java-symbol type="xml" name="bookmarks" />
+ 
+   <java-symbol type="integer" name="config_defaultNightMode" />
++  <java-symbol type="bool" name="config_applyAutomaticNightModeImmediately" />
+ 
+   <java-symbol type="integer" name="config_jobSchedulerBackgroundJobsDelay" />
+   <java-symbol type="integer" name="config_jobSchedulerInactivityIdleThreshold" />
+diff --git a/services/core/java/com/android/server/UiModeManagerService.java b/services/core/java/com/android/server/UiModeManagerService.java
+index feabb7a91..de72ca825 100644
+--- a/services/core/java/com/android/server/UiModeManagerService.java
++++ b/services/core/java/com/android/server/UiModeManagerService.java
+@@ -217,6 +217,9 @@ final class UiModeManagerService extends SystemService {
+     private boolean mUiModeLocked = false;
+     // flag set by resource, whether to night mode change for normal all or not.
+     private boolean mNightModeLocked = false;
++    // flag set by resource, whether automatic night mode changes apply at once rather than at
++    // the next screen off.
++    private boolean mApplyAutomaticNightModeImmediately = false;
+ 
+     private final IntProperty mCurUiMode = new IntProperty(){
+         private int mCurrentModeTypeValue = 0;
+@@ -676,6 +679,8 @@ final class UiModeManagerService extends SystemService {
+                 com.android.internal.R.bool.config_enableCarDockHomeLaunch);
+         mUiModeLocked = res.getBoolean(com.android.internal.R.bool.config_lockUiMode);
+         mNightModeLocked = res.getBoolean(com.android.internal.R.bool.config_lockDayNightMode);
++        mApplyAutomaticNightModeImmediately = res.getBoolean(
++                com.android.internal.R.bool.config_applyAutomaticNightModeImmediately);
+         final PackageManager pm = context.getPackageManager();
+         mTelevision = pm.hasSystemFeature(PackageManager.FEATURE_TELEVISION)
+                 || pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK);
+@@ -2162,7 +2167,7 @@ final class UiModeManagerService extends SystemService {
+     }
+ 
+     private boolean shouldApplyAutomaticChangesImmediately() {
+-        return mCar || !mPowerManager.isInteractive()
++        return mApplyAutomaticNightModeImmediately || mCar || !mPowerManager.isInteractive()
+                 || mNightModeCustomType == MODE_NIGHT_CUSTOM_TYPE_BEDTIME
+                 || mDreamManagerInternal.isDreaming();
+     }
+-- 
+2.55.0
+

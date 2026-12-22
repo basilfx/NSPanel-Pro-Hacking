@@ -1,0 +1,38 @@
+From 26bf5d015ee53143d1764d8a3e0f7d3e052ec4b7 Mon Sep 17 00:00:00 2001
+From: NSPanel AOSP build <build@localhost>
+Date: Sun, 20 Dec 2026 13:25:51 +0100
+Subject: [PATCH] Build libudev-zero for vendor code too
+
+FFmpeg's V4L2 Request API finds the video decoder with libudev; the
+NSPanel Pro's Codec2 service, a vendor binary, links FFmpeg with it
+(vendor/ffmpeg), which the visibility already allows.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: Ia5a3c10e9aa4a3a52c1b250f88d0d86b5b66cecb
+---
+ Android.bp | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/Android.bp b/Android.bp
+index 47576a0..de24705 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -15,6 +15,7 @@ license {
+ 
+ cc_genrule {
+     name: "libudev_zero_copy_headers",
++    vendor_available: true,
+     srcs: ["udev.h"],
+     out: ["libudev.h"],
+     cmd: "cp $(in) $(out)",
+@@ -22,6 +23,7 @@ cc_genrule {
+ 
+ cc_library_static {
+     name: "libudev-zero",
++    vendor_available: true,
+     visibility: [
+         "//external/igt-gpu-tools",
+         "//vendor:__subpackages__",
+-- 
+2.55.0
+

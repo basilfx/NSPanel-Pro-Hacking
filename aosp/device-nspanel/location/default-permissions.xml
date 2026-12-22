@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The location provider (LocationService.java) also hands its location to
+    the fused provider as its last known location (injectLocation), which needs
+    fine location, also in the background: the system binds the service, which
+    is never in the foreground.
+-->
+<exceptions>
+    <exception package="android.nspanel.location">
+        <permission name="android.permission.ACCESS_COARSE_LOCATION" fixed="true" />
+        <permission name="android.permission.ACCESS_FINE_LOCATION" fixed="true" />
+        <permission name="android.permission.ACCESS_BACKGROUND_LOCATION" fixed="true" />
+    </exception>
+</exceptions>

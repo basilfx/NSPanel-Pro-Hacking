@@ -1,0 +1,9 @@
+# Options of the graphics drivers, which every process that draws reads:
+# minigbm's mapper, and Mesa (vendor.mesa.* after debug.mesa.*, see
+# os_get_android_option).
+vendor.minigbm.     u:object_r:vendor_graphics_driver_prop:s0 prefix string
+vendor.mesa.        u:object_r:vendor_graphics_driver_prop:s0 prefix string
+
+# The ALSA card, device and channels of the microphones (device.mk), for the
+# audio HAL.
+ro.vendor.audio.primary.mic u:object_r:vendor_audio_primary_prop:s0 prefix string

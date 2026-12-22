@@ -1,0 +1,16 @@
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+// The sound card's setup at boot (nspanel-audio.c, init.nspanel.rc).
+cc_binary {
+    name: "nspanel-audio",
+    vendor: true,
+    srcs: ["nspanel-audio.c"],
+    static_libs: ["libtinyalsav2"],
+    shared_libs: ["liblog"],
+    cflags: [
+        "-Wall",
+        "-Werror",
+    ],
+}

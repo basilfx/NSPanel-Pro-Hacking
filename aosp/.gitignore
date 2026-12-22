@@ -1,0 +1,8 @@
+# The AOSP checkout and build (unfold_aosp.sh, build.sh), the boot images
+# (repack-boot-v0.sh) and the build's home
+aosptree*/
+out/
+.home/
+
+# The public keys that adb accepts (nspanel.mk), your own
+device-nspanel/adb_keys

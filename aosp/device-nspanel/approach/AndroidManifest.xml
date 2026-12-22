@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="android.nspanel.approach">
+
+    <!-- Waking the screen, and "stay awake while charging" (a global
+         setting), off at night. -->
+    <uses-permission android:name="android.permission.DEVICE_POWER" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+
+    <!-- No components: Android starts a persistent system app at boot, and
+         keeps it running, which runs ApproachApplication. -->
+    <application
+        android:name=".ApproachApplication"
+        android:directBootAware="true"
+        android:label="Screen on approach, off at night"
+        android:persistent="true" />
+</manifest>

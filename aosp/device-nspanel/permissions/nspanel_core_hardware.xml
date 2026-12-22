@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the Sonoff NSPanel Pro 86P has and a kiosk wall panel uses, instead
+     of AOSP's tablet_core_hardware.xml, which also declares sensors,
+     location, printing and managed users: services for those then expect
+     apps and hardware that are not there. Wi-Fi and Bluetooth are declared
+     by their own files. -->
+<permissions>
+    <feature name="android.hardware.audio.output" />
+    <feature name="android.hardware.screen.landscape" />
+    <feature name="android.hardware.screen.portrait" />
+    <feature name="android.hardware.security.model.compatible" />
+    <feature name="android.hardware.touchscreen" />
+    <feature name="android.hardware.touchscreen.multitouch" />
+    <feature name="android.hardware.touchscreen.multitouch.distinct" />
+
+    <feature name="android.software.app_widgets" />
+    <feature name="android.software.autofill" />
+    <feature name="android.software.backup" />
+    <feature name="android.software.cant_save_state" />
+    <!-- Not used, but AOSP 17's VirtualDeviceManagerService requires the
+         companion device service, which only starts with this feature, and
+         system_server crashes without it. -->
+    <feature name="android.software.companion_device_setup" />
+    <!-- Device owner, for a kiosk in lock task mode. -->
+    <feature name="android.software.device_admin" />
+    <feature name="android.software.home_screen" />
+    <feature name="android.software.input_methods" />
+    <feature name="android.software.secure_lock_screen" />
+
+    <!-- Device lock of financed phones: its APEX declares the feature, and
+         its service then requires the controller app, which the panel does
+         not install (sysconfig/nspanel-packages.xml). -->
+    <unavailable-feature name="android.software.device_lock" />
+</permissions>

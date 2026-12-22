@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Defaults for a wall panel that is always powered. -->
+<resources>
+    <!-- The screen stays on while powered, which a wall panel always is. -->
+    <bool name="def_stay_on_while_plugged_in">true</bool>
+    <!-- Adaptive brightness (the framework overlay's curve). -->
+    <bool name="def_screen_brightness_automatic_mode">true</bool>
+    <!-- Apps such as Home Assistant are installed outside an app store. -->
+    <bool name="def_install_non_market_apps">true</bool>
+    <bool name="def_package_verifier_enable">false</bool>
+</resources>

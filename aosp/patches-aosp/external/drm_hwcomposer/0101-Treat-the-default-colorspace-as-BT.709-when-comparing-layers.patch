@@ -1,0 +1,56 @@
+From f733d24b673e2a147e85e120163710638fdf91e5 Mon Sep 17 00:00:00 2001
+From: NSPanel AOSP build <build@localhost>
+Date: Sat, 19 Dec 2026 15:00:27 +0100
+Subject: [PATCH] Treat the default colorspace as BT.709 when comparing layers
+
+Without a color pipeline, the planners flatten all layers to client
+composition when two layers have different colorspaces. A layer with an
+unknown dataspace has the default colorspace and one with sRGB has BT.709,
+so a status bar without a dataspace next to sRGB app windows made every
+frame a client composition, although Android takes an unknown dataspace
+for sRGB and the two need no conversion.
+
+On a Rockchip PX30 (VOP planes without a color pipeline) that composed
+all frames on the GPU, and apps waited for SurfaceFlinger to release
+their buffers.
+
+Change-Id: If87c446e973821411ec322019d5ce66cb97ca6c1
+---
+ compositor/CompositionPlanner.h | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/compositor/CompositionPlanner.h b/compositor/CompositionPlanner.h
+index 8a07451..935536c 100644
+--- a/compositor/CompositionPlanner.h
++++ b/compositor/CompositionPlanner.h
+@@ -23,6 +23,8 @@
+ #include <type_traits>
+ #include <vector>
+ 
++#include "compositor/DisplayInfo.h"
++
+ namespace android::drm_hwcomposer {
+ 
+ enum class CompositionType;
+@@ -110,11 +112,16 @@ class CompositionPlanner {
+     }
+ 
+     auto get_colorspace = [](const auto& item) {
++      HwcColorspace colorspace{};
+       if constexpr (std::is_pointer_v<std::decay_t<decltype(item)>>) {
+-        return item->GetLayerData().colorspace;
++        colorspace = item->GetLayerData().colorspace;
+       } else {
+-        return item.layer->GetLayerData().colorspace;
++        colorspace = item.layer->GetLayerData().colorspace;
+       }
++      // Android takes an unknown dataspace for sRGB, whose primaries are
++      // BT.709's, so the two need no conversion between them.
++      return colorspace == HwcColorspace::kDefault ? HwcColorspace::kBt709
++                                                   : colorspace;
+     };
+ 
+     const auto colorspace = get_colorspace(layers.front());
+-- 
+2.55.0
+

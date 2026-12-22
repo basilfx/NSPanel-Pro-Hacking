@@ -1,0 +1,7 @@
+# The sound card's setup at boot (audio/nspanel-audio.c): mixer controls only.
+type nspanel_audio, domain;
+type nspanel_audio_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(nspanel_audio)
+
+allow nspanel_audio audio_device:dir r_dir_perms;
+allow nspanel_audio audio_device:chr_file rw_file_perms;

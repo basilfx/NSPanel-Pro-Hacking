@@ -1,0 +1,212 @@
+From 64d0dacd4589890b6c5e410bf6c86d990b0bff58 Mon Sep 17 00:00:00 2001
+From: NSPanel AOSP build <build@localhost>
+Date: Sun, 20 Dec 2026 18:01:14 +0100
+Subject: [PATCH] Add HEVC to the NSPanel Pro's build
+
+The panel's HEVC decoder (rkvdec, V4L2 Request API) for its Codec2
+service: FFmpeg's HEVC decoder, its V4L2 Request hwaccel and its
+parser. FFmpeg compiles libavcodec/hevc/ with libavcodec/ on the
+include path, so it is a library of its own, inside libavcodec_nspanel.
+Android.bp and android/ written again by the NSPanel build's
+tools/ffmpeg/configure-android.sh and gen-android-bp.py.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ Android.bp                       | 43 +++++++++++++++++++++++++++++---
+ android/config.h                 |  8 +++---
+ android/config_components.h      |  6 ++---
+ android/libavcodec/codec_list.c  |  1 +
+ android/libavcodec/parser_list.c |  1 +
+ android/libavutil/ffversion.h    |  2 +-
+ 6 files changed, 50 insertions(+), 11 deletions(-)
+
+diff --git a/Android.bp b/Android.bp
+index 0538d0c..a3a08b3 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -1,6 +1,6 @@
+-// FFmpeg's decoders of the NSPanel Pro's video decoder, a Hantro G1 (H.264,
+-// MPEG-2 and VP8, V4L2 Request API), as static libraries for the panel's
+-// Codec2 service (device/sonoff/nspanel/media). Written by
++// FFmpeg's decoders of the NSPanel Pro's video decoders, a Hantro G1 (H.264,
++// MPEG-2 and VP8) and an HEVC decoder (V4L2 Request API), as static libraries
++// for the panel's Codec2 service (device/sonoff/nspanel/media). Written by
+ // tools/ffmpeg/gen-android-bp.py of the NSPanel build from a configured build
+ // (tools/ffmpeg/configure-android.sh); android/ holds what FFmpeg's configure
+ // generates, and v4l2-compat.h what bionic's copy of linux/videodev2.h lacks.
+@@ -181,6 +181,9 @@ cc_library_static {
+     name: "libavcodec_nspanel",
+     defaults: ["ffmpeg_nspanel_defaults"],
+     cflags: ["-DBUILDING_avcodec"],
++    whole_static_libs: [
++        "libavcodec_nspanel_hevc",
++    ],
+     srcs: [
+         "libavcodec/aarch64/fdctdsp_init_aarch64.c",
+         "libavcodec/aarch64/fdctdsp_neon.S",
+@@ -193,6 +196,13 @@ cc_library_static {
+         "libavcodec/aarch64/h264pred_neon.S",
+         "libavcodec/aarch64/h264qpel_init_aarch64.c",
+         "libavcodec/aarch64/h264qpel_neon.S",
++        "libavcodec/aarch64/h26x/epel_neon.S",
++        "libavcodec/aarch64/h26x/qpel_neon.S",
++        "libavcodec/aarch64/h26x/sao_neon.S",
++        "libavcodec/aarch64/hevcdsp_deblock_neon.S",
++        "libavcodec/aarch64/hevcdsp_dequant_neon.S",
++        "libavcodec/aarch64/hevcdsp_idct_neon.S",
++        "libavcodec/aarch64/hevcdsp_init_aarch64.c",
+         "libavcodec/aarch64/hpeldsp_init_aarch64.c",
+         "libavcodec/aarch64/hpeldsp_neon.S",
+         "libavcodec/aarch64/idctdsp_init_aarch64.c",
+@@ -215,13 +225,17 @@ cc_library_static {
+         "libavcodec/bitstream_filters.c",
+         "libavcodec/blockdsp.c",
+         "libavcodec/bsf.c",
++        "libavcodec/bswapdsp.c",
+         "libavcodec/cabac.c",
+         "libavcodec/codec_desc.c",
+         "libavcodec/codec_par.c",
+         "libavcodec/d3d11va.c",
+         "libavcodec/decode.c",
+         "libavcodec/dirac.c",
++        "libavcodec/dovi_rpu.c",
++        "libavcodec/dovi_rpudec.c",
+         "libavcodec/dv_profile.c",
++        "libavcodec/dynamic_hdr_vivid.c",
+         "libavcodec/encode.c",
+         "libavcodec/error_resilience.c",
+         "libavcodec/exif.c",
+@@ -297,6 +311,7 @@ cc_library_static {
+         "libavcodec/utils.c",
+         "libavcodec/v4l2_request.c",
+         "libavcodec/v4l2_request_h264.c",
++        "libavcodec/v4l2_request_hevc.c",
+         "libavcodec/v4l2_request_mpeg2.c",
+         "libavcodec/v4l2_request_vp8.c",
+         "libavcodec/version.c",
+@@ -311,3 +326,25 @@ cc_library_static {
+         "libavcodec/xiph.c",
+     ],
+ }
++
++// FFmpeg compiles libavcodec/hevc/ with libavcodec/ on the include path.
++cc_library_static {
++    name: "libavcodec_nspanel_hevc",
++    defaults: ["ffmpeg_nspanel_defaults"],
++    cflags: ["-DBUILDING_avcodec"],
++    local_include_dirs: ["libavcodec"],
++    srcs: [
++        "libavcodec/hevc/cabac.c",
++        "libavcodec/hevc/data.c",
++        "libavcodec/hevc/dsp.c",
++        "libavcodec/hevc/filter.c",
++        "libavcodec/hevc/hevcdec.c",
++        "libavcodec/hevc/mvs.c",
++        "libavcodec/hevc/parse.c",
++        "libavcodec/hevc/parser.c",
++        "libavcodec/hevc/pred.c",
++        "libavcodec/hevc/ps.c",
++        "libavcodec/hevc/refs.c",
++        "libavcodec/hevc/sei.c",
++    ],
++}
+diff --git a/android/config.h b/android/config.h
+index ac9d6a1..3c90654 100644
+--- a/android/config.h
++++ b/android/config.h
+@@ -725,7 +725,7 @@
+ #define CONFIG_AUDIO_FRAME_QUEUE 0
+ #define CONFIG_AUDIODSP 0
+ #define CONFIG_BLOCKDSP 1
+-#define CONFIG_BSWAPDSP 0
++#define CONFIG_BSWAPDSP 1
+ #define CONFIG_CABAC 1
+ #define CONFIG_CBS 0
+ #define CONFIG_CBS_APV 0
+@@ -747,7 +747,7 @@
+ #define CONFIG_DEFLATE_WRAPPER 0
+ #define CONFIG_DIRAC_PARSE 0
+ #define CONFIG_DNN 0
+-#define CONFIG_DOVI_RPUDEC 0
++#define CONFIG_DOVI_RPUDEC 1
+ #define CONFIG_DOVI_RPUENC 0
+ #define CONFIG_DVPROFILE 0
+ #define CONFIG_EVCPARSE 0
+@@ -766,8 +766,8 @@
+ #define CONFIG_H264PRED 1
+ #define CONFIG_H264QPEL 1
+ #define CONFIG_H264_SEI 1
+-#define CONFIG_HEVCPARSE 0
+-#define CONFIG_HEVC_SEI 0
++#define CONFIG_HEVCPARSE 1
++#define CONFIG_HEVC_SEI 1
+ #define CONFIG_HPELDSP 1
+ #define CONFIG_HUFFMAN 0
+ #define CONFIG_HUFFYUVDSP 0
+diff --git a/android/config_components.h b/android/config_components.h
+index 98cc5fd..328e2a6 100644
+--- a/android/config_components.h
++++ b/android/config_components.h
+@@ -142,7 +142,7 @@
+ #define CONFIG_H264_QSV_DECODER 0
+ #define CONFIG_H264_RKMPP_DECODER 0
+ #define CONFIG_HAP_DECODER 0
+-#define CONFIG_HEVC_DECODER 0
++#define CONFIG_HEVC_DECODER 1
+ #define CONFIG_HEVC_QSV_DECODER 0
+ #define CONFIG_HEVC_RKMPP_DECODER 0
+ #define CONFIG_HEVC_V4L2M2M_DECODER 0
+@@ -962,7 +962,7 @@
+ #define CONFIG_HEVC_D3D12VA_HWACCEL 0
+ #define CONFIG_HEVC_DXVA2_HWACCEL 0
+ #define CONFIG_HEVC_NVDEC_HWACCEL 0
+-#define CONFIG_HEVC_V4L2REQUEST_HWACCEL 0
++#define CONFIG_HEVC_V4L2REQUEST_HWACCEL 1
+ #define CONFIG_HEVC_VAAPI_HWACCEL 0
+ #define CONFIG_HEVC_VDPAU_HWACCEL 0
+ #define CONFIG_HEVC_VIDEOTOOLBOX_HWACCEL 0
+@@ -1051,7 +1051,7 @@
+ #define CONFIG_H261_PARSER 0
+ #define CONFIG_H263_PARSER 0
+ #define CONFIG_H264_PARSER 1
+-#define CONFIG_HEVC_PARSER 0
++#define CONFIG_HEVC_PARSER 1
+ #define CONFIG_HDR_PARSER 0
+ #define CONFIG_IPU_PARSER 0
+ #define CONFIG_JPEG2000_PARSER 0
+diff --git a/android/libavcodec/codec_list.c b/android/libavcodec/codec_list.c
+index 203940c..518449d 100644
+--- a/android/libavcodec/codec_list.c
++++ b/android/libavcodec/codec_list.c
+@@ -1,5 +1,6 @@
+ static const FFCodec * const codec_list[] = {
+     &ff_h264_decoder,
++    &ff_hevc_decoder,
+     &ff_mpeg2video_decoder,
+     &ff_vp8_decoder,
+     NULL };
+diff --git a/android/libavcodec/parser_list.c b/android/libavcodec/parser_list.c
+index 94862c2..cb232af 100644
+--- a/android/libavcodec/parser_list.c
++++ b/android/libavcodec/parser_list.c
+@@ -1,5 +1,6 @@
+ static const FFCodecParser * const parser_list[] = {
+     &ff_h264_parser,
++    &ff_hevc_parser,
+     &ff_mpegvideo_parser,
+     &ff_vp8_parser,
+     NULL };
+diff --git a/android/libavutil/ffversion.h b/android/libavutil/ffversion.h
+index cab8921..9b3be6f 100644
+--- a/android/libavutil/ffversion.h
++++ b/android/libavutil/ffversion.h
+@@ -1,5 +1,5 @@
+ /* Automatically generated by version.sh, do not manually edit! */
+ #ifndef AVUTIL_FFVERSION_H
+ #define AVUTIL_FFVERSION_H
+-#define FFMPEG_VERSION "b57fbbe"
++#define FFMPEG_VERSION "f5fa307"
+ #endif /* AVUTIL_FFVERSION_H */
+-- 
+2.55.0
+

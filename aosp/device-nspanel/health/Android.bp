@@ -1,0 +1,30 @@
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+// AOSP's health HAL reporting mains power and no battery (Health.cpp).
+cc_binary {
+    name: "android.hardware.health-service.nspanel",
+    relative_install_path: "hw",
+    init_rc: ["health-nspanel.rc"],
+    vintf_fragments: ["health-nspanel.xml"],
+    vendor: true,
+    srcs: ["Health.cpp"],
+    cflags: [
+        "-Wall",
+        "-Werror",
+    ],
+    static_libs: [
+        "android.hardware.health-V5-ndk",
+        "libbase",
+        "libbatterymonitor",
+        "libcutils",
+        "libhealth_aidl_impl",
+        "libhealthloop",
+        "libutils",
+    ],
+    shared_libs: [
+        "libbinder_ndk",
+        "liblog",
+    ],
+}

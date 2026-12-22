@@ -1,0 +1,31 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="android.nspanel.location">
+
+    <uses-permission android:name="android.permission.INSTALL_LOCATION_PROVIDER" />
+    <!-- injectLocation (LocationService.java), from a service in the
+         background; location is a default permission
+         (default-permissions.xml). -->
+    <uses-permission android:name="android.permission.LOCATION_HARDWARE" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+
+    <application
+        android:directBootAware="true"
+        android:label="Panel location">
+
+        <!-- The network location provider, which LocationManagerService
+             binds to: any system app's, as config_enableNetworkLocationOverlay
+             is on. -->
+        <service
+            android:name=".LocationService"
+            android:exported="false"
+            android:permission="android.permission.INSTALL_LOCATION_PROVIDER">
+            <intent-filter>
+                <action android:name="com.android.location.service.v3.NetworkLocationProvider" />
+            </intent-filter>
+            <meta-data android:name="serviceVersion" android:value="0" />
+            <meta-data android:name="serviceIsMultiuser" android:value="true" />
+        </service>
+    </application>
+</manifest>

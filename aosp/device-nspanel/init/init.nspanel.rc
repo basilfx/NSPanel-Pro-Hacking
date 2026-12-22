@@ -1,0 +1,53 @@
+# Sonoff NSPanel Pro 86P (Rockchip PX30).
+
+on early-init
+    # A wall panel never suspends: without a held wake lock, autosuspend
+    # puts the panel to sleep as soon as nothing else holds one.
+    write /sys/power/wake_lock nspanel
+
+    # The UDC of the PX30's USB OTG controller (dwc2), which AOSP's USB rc
+    # files write to the gadget (init.nspanel.usb.rc).
+    setprop sys.usb.controller ff300000.usb
+
+    # Bring-up test: the panel froze when system_server rebound the USB
+    # gadget. Keep the controller and its PHY powered (no runtime suspend,
+    # so the USB power domain stays on) while the gadget is unbound.
+    write /sys/devices/platform/ff300000.usb/power/control on
+    write /sys/devices/platform/ff2c0000.syscon/ff2c0000.syscon:usb2phy@100/power/control on
+
+on fs
+    mount_all /vendor/etc/fstab.${ro.hardware} --early
+
+on late-fs
+    exec_start wait_for_keymaster
+    mount_all /vendor/etc/fstab.${ro.hardware} --late
+    swapon_all /vendor/etc/fstab.${ro.hardware}
+
+on post-fs-data
+    mkdir /data/vendor/wifi 0771 wifi wifi
+    mkdir /data/vendor/wifi/wpa 0770 wifi wifi
+    mkdir /data/vendor/wifi/wpa/sockets 0770 wifi wifi
+
+# Bring-up: Android's logs on the kernel log too, and so in ramoops after a
+# panic; one write per line, as /dev/kmsg refuses writes over 1 KiB. Not the
+# kernel buffer, which would loop. Only on request (`start logcat_kmsg`):
+# when the serial console still printed everything, with interrupts off, a
+# log storm (lmkd, 100,000 lines) starved the GPU interrupt until its job
+# timed out and the reset froze the PX30. The console now shows errors only,
+# which these lines are not. After a reset, the previous boot's logcat is in
+# pmsg (logcat -L) anyway.
+service logcat_kmsg /system/bin/sh /vendor/bin/logcat_kmsg.sh
+    user root
+    group root log
+    seclabel u:r:su:s0
+    disabled
+
+# The sound card's setup for the audio HAL (audio/nspanel-audio.c).
+service nspanel-audio /vendor/bin/nspanel-audio
+    user audio
+    group audio
+    oneshot
+    disabled
+
+on boot
+    start nspanel-audio
