@@ -83,7 +83,8 @@ its files explain each part. In short:
   `/data` (ext4, formatted at the first boot, not encrypted), and compressed
   swap in RAM.
 * `init` and `ueventd.rc`: the panel never suspends, the USB port is an adb
-  gadget, and permissions for the HALs.
+  gadget, the serial console gets no shell, and the HALs get their
+  permissions.
 * `sepolicy`: the SELinux policy of the HALs and apps. SELinux enforces.
 * `overlays`: the display's refresh rate, the navigation bar, the adaptive
   brightness curve, the dark theme schedule, settings defaults, and no
