@@ -29,11 +29,12 @@ import android.util.Log;
  * {@link #REPEAT_MS}. That brightens a dimmed screen and keeps it bright while
  * they stay, and turns on a screen that is off.
  *
- * <p>Night: while Do Not Disturb (a mode, on its schedule in Settings or by
- * hand) silences notifications, "stay awake while charging" is off, so the
- * screen turns off at its timeout instead of dimming. Someone in front of the
- * panel or a touch (the touchscreen's .idc) turns it on again. When the mode
- * ends, the screen comes on, and dims at its timeout as by day.
+ * <p>Night: while a mode silences notifications (Settings, Modes: one such as
+ * Sleeping on its schedule, or Do Not Disturb by hand), "stay awake while
+ * charging" is off, so the screen turns off at its timeout instead of
+ * dimming. Someone in front of the panel or a touch (the touchscreen's .idc)
+ * turns it on again. When the mode ends, the screen comes on, and dims at its
+ * timeout as by day.
  */
 public class ApproachApplication extends Application implements SensorEventListener {
     private static final String TAG = "NSPanelApproach";
@@ -109,7 +110,7 @@ public class ApproachApplication extends Application implements SensorEventListe
         mPowerManager.userActivity(now, PowerManager.USER_ACTIVITY_EVENT_OTHER, 0);
     }
 
-    /** Night or day by Do Not Disturb; the screen comes on when night ends. */
+    /** Night or day by the modes; the screen comes on when night ends. */
     private void updateNight() {
         int filter = mNotificationManager.getCurrentInterruptionFilter();
         boolean night = filter != NotificationManager.INTERRUPTION_FILTER_ALL

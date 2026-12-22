@@ -3,9 +3,9 @@ package {
 }
 
 // Wakes the screen when someone stands in front of the panel, by its
-// proximity sensor, and turns it off at night, while Do Not Disturb is on
-// (ApproachApplication.java). Signed with the platform key for DEVICE_POWER
-// and WRITE_SECURE_SETTINGS.
+// proximity sensor, and turns it off at night, while a mode that silences
+// notifications is on (ApproachApplication.java). Signed with the platform
+// key for DEVICE_POWER and WRITE_SECURE_SETTINGS.
 android_app {
     name: "NSPanelApproach",
     srcs: ["src/**/*.java"],
