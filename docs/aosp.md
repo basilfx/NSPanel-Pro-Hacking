@@ -78,7 +78,8 @@ its files explain each part. In short:
 
 * `BoardConfig.mk`, `device.mk` and `nspanel.mk` define the device: 64-bit
   only, no telephony or camera, the parts of AOSP that a wall panel uses,
-  apps compiled ahead of time, and adb over the network for known keys.
+  apps compiled ahead of time, no blur behind the notification shade, and adb
+  over the network for known keys.
 * `fstab.nspanel`: Android's partitions in `super` (EROFS), `/metadata` and
   `/data` (ext4, formatted at the first boot, not encrypted), and compressed
   swap in RAM.

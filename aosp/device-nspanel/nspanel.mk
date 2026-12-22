@@ -68,6 +68,13 @@ PRODUCT_DEXPREOPT_SPEED_APPS += \
 PRODUCT_SYSTEM_PROPERTIES += \
     pm.dexopt.install=speed
 
+# No blur behind the notification shade and the recent apps (SystemUI and
+# Launcher3 both check this property): SurfaceFlinger blurs on the GPU for
+# every frame, and missed about twice as many frames while the shade opened.
+# Without blur, the shade is opaque.
+PRODUCT_SYSTEM_PROPERTIES += \
+    persist.sysui.disableBlur=true
+
 # adb over the network too (port 5555), for a panel in the wall, but only for
 # known keys: those in adb_keys, which is not part of the repository (add the
 # public keys of your computers, docs/aosp.md), or a key allowed on the
