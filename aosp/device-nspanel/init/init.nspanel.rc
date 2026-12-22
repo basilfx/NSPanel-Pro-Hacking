@@ -15,6 +15,15 @@ on early-init
     write /sys/devices/platform/ff300000.usb/power/control on
     write /sys/devices/platform/ff2c0000.syscon/ff2c0000.syscon:usb2phy@100/power/control on
 
+# A userdebug build starts a shell on the serial console (init.rc, with the
+# same trigger, which runs first), and Android then shows an ongoing
+# notification that the serial console impacts performance. The panel hangs
+# in the wall without its UART wires, and the rescue path is the bootloader's
+# console, not this shell, so stop it right away. The kernel still prints its
+# errors there.
+on init && property:ro.debuggable=1
+    stop console
+
 on fs
     mount_all /vendor/etc/fstab.${ro.hardware} --early
 
