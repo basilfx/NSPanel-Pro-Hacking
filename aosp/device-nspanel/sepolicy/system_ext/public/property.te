@@ -1,0 +1,4 @@
+# The proximity sensor's sensitivity (Settings, Display, Screen on approach),
+# which the approach app sets and the sensors HAL reads: a property of the
+# system, which the vendor's HAL may read but not write.
+system_restricted_prop(nspanel_proximity_prop)

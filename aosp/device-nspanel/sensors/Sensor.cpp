@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <dirent.h>
 #include <sched.h>
 
@@ -315,20 +316,37 @@ void LightSensor::readEventPayload(EventPayload& payload) {
 // is the background: the infrared reflected by the front glass, steady, and the infrared of the
 // light in the room, about 56 at night and 72 in daylight. Someone standing in front of the
 // panel adds 30 to 150, a hand 25 at 20 cm and 450 at 10 cm; someone walking past at a metre
-// nothing. Near is kNearAbove above the background, far kFarAbove above it. The background is
+// nothing. Near is a threshold above the background, and far a lower one. The background is
 // the lowest reading since the sensor was enabled, from kBackground, and it rises by 1 for each
 // kBackgroundRiseNs the reading stays above it, near or far: it follows daylight (or dust) up,
 // and a lasting reading becomes far, also someone in front for minutes (about 7 at 150).
 static constexpr int kBackground = 56;
-static constexpr int kNearAbove = 30;
-static constexpr int kFarAbove = 12;
 static constexpr int64_t kBackgroundRiseNs = 5'000'000'000;
+
+// The thresholds above the background for each sensitivity, which the approach app sets in
+// nspanel.proximity.sensitivity (Settings, Display). Normal is the one measured in place: near
+// at 30, far at 12. Low needs someone close in front of the panel; high sees someone further
+// away, and stays clear of the background's noise of a few counts.
+struct ProximityThresholds {
+    const char* sensitivity;
+    int nearAbove;
+    int farAbove;
+};
+static constexpr ProximityThresholds kThresholds[] = {
+        {"low", 60, 25},
+        {"normal", 30, 12},
+        {"high", 18, 8},
+};
+static constexpr const ProximityThresholds& kDefaultThresholds = kThresholds[1];
 
 ProximitySensor::ProximitySensor(int32_t sensorHandle, ISensorsEventCallback* callback)
     : OnChangeSensor(callback),
       mNear(false),
       mBackground(kBackground),
-      mAboveSinceNs(::android::elapsedRealtimeNano()) {
+      mAboveSinceNs(::android::elapsedRealtimeNano()),
+      mSensitivity("nspanel.proximity.sensitivity"),
+      mNearAbove(kDefaultThresholds.nearAbove),
+      mFarAbove(kDefaultThresholds.farAbove) {
     mSensorInfo.sensorHandle = sensorHandle;
     mSensorInfo.name = "STK33xx Proximity Sensor";
     mSensorInfo.vendor = "Sensortek";
@@ -360,6 +378,20 @@ void ProximitySensor::activate(bool enable) {
 }
 
 void ProximitySensor::readEventPayload(EventPayload& payload) {
+    // A changed sensitivity applies from this reading on; an unknown one is normal.
+    bool changed = false;
+    const char* sensitivity = mSensitivity.Get(&changed);
+    if (changed) {
+        const ProximityThresholds* thresholds = &kDefaultThresholds;
+        for (const ProximityThresholds& t : kThresholds) {
+            if (strcmp(sensitivity, t.sensitivity) == 0) {
+                thresholds = &t;
+            }
+        }
+        mNearAbove = thresholds->nearAbove;
+        mFarAbove = thresholds->farAbove;
+    }
+
     // The reflected infrared, higher when nearer; 0 is no measurement.
     int raw;
     if (readIioInt("in_proximity_raw", &raw) && raw != 0) {
@@ -371,9 +403,9 @@ void ProximitySensor::readEventPayload(EventPayload& payload) {
             mBackground++;
             mAboveSinceNs = now;
         }
-        if (raw >= mBackground + kNearAbove) {
+        if (raw >= mBackground + mNearAbove) {
             mNear = true;
-        } else if (raw <= mBackground + kFarAbove) {
+        } else if (raw <= mBackground + mFarAbove) {
             mNear = false;
         }
     }

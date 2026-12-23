@@ -4,11 +4,19 @@ package {
 
 // Wakes the screen when someone stands in front of the panel, by its
 // proximity sensor, and turns it off at night, while a mode that silences
-// notifications is on (ApproachApplication.java). Signed with the platform
-// key for DEVICE_POWER and WRITE_SECURE_SETTINGS.
+// notifications is on (ApproachApplication.java). Its settings are an entry
+// in Settings, Display (ApproachSettingsActivity.java), built with SettingsLib
+// to look like the rest of Settings. Signed with the platform key for
+// DEVICE_POWER and WRITE_SECURE_SETTINGS.
 android_app {
     name: "NSPanelApproach",
     srcs: ["src/**/*.java"],
+    resource_dirs: ["res"],
+    static_libs: [
+        "androidx.preference_preference",
+        "SettingsLibCollapsingToolbarBaseActivity",
+        "SettingsLibSettingsTheme",
+    ],
     platform_apis: true,
     certificate: "platform",
     system_ext_specific: true,

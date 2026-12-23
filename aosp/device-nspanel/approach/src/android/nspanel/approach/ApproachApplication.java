@@ -5,9 +5,11 @@ package android.nspanel.approach;
 import android.app.Application;
 import android.app.NotificationManager;
 import android.content.BroadcastReceiver;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.database.ContentObserver;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -17,17 +19,20 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.os.SystemProperties;
 import android.provider.Settings;
 import android.util.Log;
 
 /**
  * The screen of the panel: on when someone stands in front of it, and off at
- * night.
+ * night. Settings, Display, Screen on approach turns either off, and sets the
+ * proximity sensor's sensitivity (ApproachSettingsActivity, ApproachSettings).
  *
  * <p>Approach: while the proximity sensor (the sensors HAL's, by thresholds
  * for a person in front) says near, this counts as user activity, every
  * {@link #REPEAT_MS}. That brightens a dimmed screen and keeps it bright while
- * they stay, and turns on a screen that is off.
+ * they stay, and turns on a screen that is off. The HAL reads the sensitivity
+ * from a property that this app sets.
  *
  * <p>Night: while a mode silences notifications (Settings, Modes: one such as
  * Sleeping on its schedule, or Do Not Disturb by hand), "stay awake while
@@ -50,6 +55,10 @@ public class ApproachApplication extends Application implements SensorEventListe
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private PowerManager mPowerManager;
     private NotificationManager mNotificationManager;
+    private SensorManager mSensorManager;
+    private Sensor mProximity;
+    // Whether the proximity sensor is in use, for the approach.
+    private boolean mListening;
     // Whether it is night, null until known.
     private Boolean mNight;
 
@@ -68,24 +77,36 @@ public class ApproachApplication extends Application implements SensorEventListe
         }
     };
 
+    private final ContentObserver mSettingsChanged = new ContentObserver(mHandler) {
+        @Override
+        public void onChange(boolean selfChange) {
+            updateSettings();
+        }
+    };
+
     @Override
     public void onCreate() {
         super.onCreate();
         mPowerManager = getSystemService(PowerManager.class);
         mNotificationManager = getSystemService(NotificationManager.class);
+        mSensorManager = getSystemService(SensorManager.class);
+        mProximity = mSensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY);
+
+        if (mProximity == null) {
+            Log.e(TAG, "No proximity sensor");
+        }
+
+        ContentResolver resolver = getContentResolver();
+
+        for (String key : ApproachSettings.KEYS) {
+            resolver.registerContentObserver(Settings.Global.getUriFor(key), false,
+                    mSettingsChanged);
+        }
+
         registerReceiver(mInterruptionFilterChanged,
                 new IntentFilter(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED),
                 Context.RECEIVER_NOT_EXPORTED);
-        updateNight();
-
-        SensorManager sensorManager = getSystemService(SensorManager.class);
-        Sensor proximity = sensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY);
-        if (proximity == null) {
-            Log.e(TAG, "No proximity sensor");
-            return;
-        }
-        sensorManager.registerListener(this, proximity, SensorManager.SENSOR_DELAY_NORMAL,
-                mHandler);
+        updateSettings();
     }
 
     @Override
@@ -101,6 +122,34 @@ public class ApproachApplication extends Application implements SensorEventListe
     public void onAccuracyChanged(Sensor sensor, int accuracy) {
     }
 
+    /** Follows the settings: the approach on or off, its sensitivity, and the night. */
+    private void updateSettings() {
+        boolean approach = ApproachSettings.isApproachOn(this) && mProximity != null;
+        String sensitivity = ApproachSettings.getSensitivity(this);
+
+        // The proximity sensor only while the approach is on, so the HAL stops measuring.
+        if (approach && !mListening) {
+            mSensorManager.registerListener(this, mProximity, SensorManager.SENSOR_DELAY_NORMAL,
+                    mHandler);
+        } else if (!approach && mListening) {
+            mSensorManager.unregisterListener(this);
+            mHandler.removeCallbacks(mUserActivity);
+        }
+
+        mListening = approach;
+
+        // The HAL applies a new sensitivity from its next reading.
+        try {
+            SystemProperties.set(ApproachSettings.SENSITIVITY_PROPERTY, sensitivity);
+        } catch (RuntimeException e) {
+            Log.e(TAG, "Cannot set " + ApproachSettings.SENSITIVITY_PROPERTY, e);
+        }
+
+        Log.i(TAG, "Approach " + (approach ? "on" : "off") + ", sensitivity " + sensitivity
+                + ", night mode " + (ApproachSettings.isNightModeOn(this) ? "on" : "off"));
+        updateNight();
+    }
+
     /** User activity: turns on the screen if it is off, and brightens it. */
     private void wake() {
         long now = SystemClock.uptimeMillis();
@@ -110,10 +159,14 @@ public class ApproachApplication extends Application implements SensorEventListe
         mPowerManager.userActivity(now, PowerManager.USER_ACTIVITY_EVENT_OTHER, 0);
     }
 
-    /** Night or day by the modes; the screen comes on when night ends. */
+    /**
+     * Night or day by the modes, unless the night mode is off; the screen comes on when night
+     * ends.
+     */
     private void updateNight() {
         int filter = mNotificationManager.getCurrentInterruptionFilter();
-        boolean night = filter != NotificationManager.INTERRUPTION_FILTER_ALL
+        boolean night = ApproachSettings.isNightModeOn(this)
+                && filter != NotificationManager.INTERRUPTION_FILTER_ALL
                 && filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN;
         if (mNight != null && mNight == night) {
             return;
