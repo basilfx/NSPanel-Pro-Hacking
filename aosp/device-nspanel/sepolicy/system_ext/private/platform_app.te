@@ -1,0 +1,3 @@
+# The approach app passes the proximity sensor's sensitivity, a setting, on to
+# the sensors HAL (approach/).
+set_prop(platform_app, nspanel_proximity_prop)

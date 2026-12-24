@@ -86,7 +86,9 @@ its files explain each part. In short:
 * `init` and `ueventd.rc`: the panel never suspends, the USB port is an adb
   gadget, the serial console gets no shell, and the HALs get their
   permissions.
-* `sepolicy`: the SELinux policy of the HALs and apps. SELinux enforces.
+* `sepolicy`: the SELinux policy of the HALs and apps (`vendor`), and of the
+  property through which the approach app passes the proximity sensor's
+  sensitivity to the sensors HAL (`system_ext`). SELinux enforces.
 * `overlays`: the display's refresh rate, the navigation bar, the adaptive
   brightness curve, the dark theme schedule, settings defaults, Google's
   WebView as an alternative to AOSP's, and no battery in SystemUI and
@@ -104,8 +106,8 @@ its files explain each part. In short:
   up to 1920 pixels wide. Larger videos are decoded in software, by FFmpeg
   on all four cores.
 * `approach`, `location` and `home`: apps for waking up on approach and the
-  night mode, the location for the dark theme, and the home screen (see
-  [features.md](features.md)).
+  night mode, with their settings in Settings, Display, the location for the
+  dark theme, and the home screen (see [features.md](features.md)).
 * `input`, `wifi`, `vintf`, `permissions` and `sysconfig`: the touchscreen
   waking the screen, Wi-Fi's configuration, the HAL manifests, the feature
   declarations, and the apps of AOSP that are left out.

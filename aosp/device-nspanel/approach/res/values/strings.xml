@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <!-- The entry in Settings, Display, and the title of its screen. -->
+    <string name="settings_title">Screen on approach</string>
+    <string name="settings_summary">On when someone walks up, off at night</string>
+
+    <string name="approach_title">Turn on when someone approaches</string>
+    <string name="approach_summary">The proximity sensor turns the screen on, and keeps it on while someone stands in front of the panel</string>
+
+    <string name="sensitivity_title">Sensitivity</string>
+    <string-array name="sensitivity_entries">
+        <item>Low</item>
+        <item>Normal</item>
+        <item>High</item>
+    </string-array>
+    <!-- The values of nspanel_proximity_sensitivity (ApproachSettings). -->
+    <string-array name="sensitivity_values" translatable="false">
+        <item>low</item>
+        <item>normal</item>
+        <item>high</item>
+    </string-array>
+
+    <string name="night_mode_title">Off at night</string>
+    <string name="night_mode_summary">While a mode silences notifications, such as Sleeping or Do Not Disturb, the screen turns off at its timeout instead of dimming</string>
+</resources>

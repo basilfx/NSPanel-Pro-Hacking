@@ -26,10 +26,14 @@ the panel and use its USB port or its serial console (UART). Once installed,
 the panel is updated over Wi-Fi, so it can stay in the wall.
 
 <p>
-    <img src="docs/app-list.png" alt="App list" width="180">
-    <img src="docs/quick-settings.png" alt="Quick settings" width="180">
-    <img src="docs/android-version.png" alt="Android version" width="180">
-    <img src="docs/dark-theme.png" alt="Dark theme" width="180">
+    <img src="docs/app-list.png" alt="App list" width="240">
+    <img src="docs/quick-settings.png" alt="Quick settings" width="240">
+    <img src="docs/android-version.png" alt="Android version" width="240">
+</p>
+
+<p>
+    <img src="docs/dark-theme.png" alt="Dark theme" width="240">
+    <img src="docs/screen-on-approach.png" alt="Screen on approach settings" width="240">
 </p>
 
 This repository contains the kernel configuration and patches, the AOSP

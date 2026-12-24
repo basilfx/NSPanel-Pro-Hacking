@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="settings_title">Scherm bij nadering</string>
+    <string name="settings_summary">Aan als iemand nadert, \'s nachts uit</string>
+
+    <string name="approach_title">Aanzetten als iemand nadert</string>
+    <string name="approach_summary">De nabijheidssensor zet het scherm aan, en houdt het aan zolang er iemand voor het paneel staat</string>
+
+    <string name="sensitivity_title">Gevoeligheid</string>
+    <string-array name="sensitivity_entries">
+        <item>Laag</item>
+        <item>Normaal</item>
+        <item>Hoog</item>
+    </string-array>
+
+    <string name="night_mode_title">\'s Nachts uit</string>
+    <string name="night_mode_summary">Zolang een modus meldingen dempt, zoals Slapen of Niet storen, gaat het scherm na de time-out uit in plaats van te dimmen</string>
+</resources>

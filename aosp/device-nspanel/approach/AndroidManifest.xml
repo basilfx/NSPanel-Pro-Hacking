@@ -2,15 +2,38 @@
     package="android.nspanel.approach">
 
     <!-- Waking the screen, and "stay awake while charging" (a global
-         setting), off at night. -->
+         setting), off at night; and the app's own global settings. -->
     <uses-permission android:name="android.permission.DEVICE_POWER" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
 
-    <!-- No components: Android starts a persistent system app at boot, and
-         keeps it running, which runs ApproachApplication. -->
+    <!-- Android starts a persistent system app at boot, and keeps it running,
+         which runs ApproachApplication. -->
     <application
         android:name=".ApproachApplication"
         android:directBootAware="true"
-        android:label="Screen on approach, off at night"
-        android:persistent="true" />
+        android:label="@string/settings_title"
+        android:persistent="true">
+
+        <!-- The settings, as an entry in Settings, Display, in the group with
+             the screen timeout: Settings lists the activities of system apps
+             with this action on the page of their category. -->
+        <activity
+            android:name=".ApproachSettingsActivity"
+            android:exported="true"
+            android:label="@string/settings_title"
+            android:theme="@style/Theme.SubSettingsBase">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data
+                android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.display" />
+            <meta-data
+                android:name="com.android.settings.group_key"
+                android:value="category_lock_display" />
+            <meta-data
+                android:name="com.android.settings.summary"
+                android:resource="@string/settings_summary" />
+        </activity>
+    </application>
 </manifest>

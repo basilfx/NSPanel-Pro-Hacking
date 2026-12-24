@@ -97,6 +97,14 @@ The HAL reports near or far:
   glass. A reading that lasts therefore ends up far, even someone standing
   in front of the panel: at a reading of 150, after about 7 minutes.
 
+The thresholds above are those of the normal sensitivity. A low sensitivity
+is near at the background plus 60 and far at plus 25, so someone has to come
+closer. A high one is near at plus 18 and far at plus 8, so it reacts to
+someone further away, and still stays clear of the background's noise of a
+few counts. The approach app sets the sensitivity (see
+[Waking up on approach](#waking-up-on-approach)), and the HAL reads it from
+the property `nspanel.proximity.sensitivity`.
+
 The HAL does not copy the stock kernel's driver, which set its thresholds
 only after something came within about 10 cm, and reported nothing until
 then.
@@ -109,6 +117,17 @@ user activity every 10 seconds. That brightens the dimmed screen, or turns
 it on at night, and keeps it on while someone stands in front of the panel.
 The sensor sees someone within about 30 to 50 cm. If you read the panel from
 further away, you may need a longer screen timeout (Settings, Display).
+
+The app's settings are in Settings, Display, Screen on approach: whether
+walking up to the panel turns the screen on, the sensitivity of the
+proximity sensor (low, normal or high), and whether the screen turns off at
+night. They are global settings, so adb can set them too:
+
+```sh
+adb shell settings put global nspanel_approach 0
+adb shell settings put global nspanel_proximity_sensitivity high
+adb shell settings put global nspanel_night_mode 0
+```
 
 ## Night mode
 
@@ -124,6 +143,9 @@ At night, walking up to the panel or touching it turns the screen on, and it
 turns off again a minute after the last activity. A touch on a screen that is
 off only turns it on ([input](../aosp/device-nspanel/input)). When the mode
 ends, the screen turns on, and goes back to dimming after its timeout.
+
+With "Off at night" switched off (Settings, Display, Screen on approach), the
+screen dims at night as well, as by day.
 
 ## Dark theme
 

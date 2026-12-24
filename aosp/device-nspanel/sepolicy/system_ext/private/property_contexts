@@ -1,0 +1,2 @@
+# The proximity sensor's sensitivity, for the sensors HAL (sensors/Sensor.cpp).
+nspanel.proximity.sensitivity u:object_r:nspanel_proximity_prop:s0 exact enum low normal high

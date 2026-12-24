@@ -23,6 +23,7 @@
 #include <thread>
 
 #include <aidl/android/hardware/sensors/BnSensors.h>
+#include <android-base/properties.h>
 
 namespace aidl {
 namespace android {
@@ -111,7 +112,8 @@ class LightSensor : public OnChangeSensor {
 };
 
 // The proximity of the STK33xx, near or far by thresholds above the reading
-// with nothing in front, which they follow.
+// with nothing in front, which they follow. The thresholds depend on the
+// sensitivity in nspanel.proximity.sensitivity.
 class ProximitySensor : public OnChangeSensor {
   public:
     ProximitySensor(int32_t sensorHandle, ISensorsEventCallback* callback);
@@ -126,6 +128,10 @@ class ProximitySensor : public OnChangeSensor {
     // The reading with nothing in front, and since when the reading is above it.
     int mBackground;
     int64_t mAboveSinceNs;
+    // The sensitivity, which the approach app sets, and its thresholds above the background.
+    ::android::base::CachedProperty mSensitivity;
+    int mNearAbove;
+    int mFarAbove;
 };
 
 }  // namespace sensors
