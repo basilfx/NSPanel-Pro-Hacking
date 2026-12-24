@@ -88,8 +88,9 @@ its files explain each part. In short:
   permissions.
 * `sepolicy`: the SELinux policy of the HALs and apps. SELinux enforces.
 * `overlays`: the display's refresh rate, the navigation bar, the adaptive
-  brightness curve, the dark theme schedule, settings defaults, and no
-  battery in SystemUI and Settings.
+  brightness curve, the dark theme schedule, settings defaults, Google's
+  WebView as an alternative to AOSP's, and no battery in SystemUI and
+  Settings.
 * `audio`: AOSP's example audio HAL plays to the RK817 codec, and records
   the two microphones from the PDM interface, with echo cancellation and
   noise suppression. `nspanel-audio` sets up the speaker at boot.

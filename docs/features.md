@@ -6,6 +6,7 @@
   * [Night mode](#night-mode)
   * [Dark theme](#dark-theme)
   * [Home screen](#home-screen)
+  * [WebView](#webview)
   * [Measuring](#measuring)
 
 These features make the panel work as a wall panel: the light and proximity
@@ -174,6 +175,26 @@ adb shell settings put global nspanel_home_app <package>
 This does not save memory: Launcher3 stays installed, because it draws the
 navigation bar and the recent apps.
 
+## WebView
+
+Home Assistant's dashboard runs in Android's WebView. AOSP's
+(`com.android.webview`) is part of the system image, signed with AOSP's test
+key, so no published APK updates it. Google's (`com.google.android.webview`)
+can be installed next to it. An [overlay][webview-overlay] adds it to the
+packages that Android accepts as its WebView.
+
+Install the APK of Android System WebView for arm64, and choose it in the
+developer options (WebView implementation), or with adb:
+
+```sh
+adb install <webview.apk>
+adb shell cmd webviewupdate set-webview-implementation \
+    com.google.android.webview
+```
+
+A newer version only has to be installed. When Google's WebView is removed,
+Android uses AOSP's again.
+
 ## Measuring
 
 [proxlog.sh](../aosp/tools/sensors/proxlog.sh) prints the raw proximity and
@@ -204,3 +225,4 @@ adb shell CLASSPATH=/data/local/tmp/sens.dex app_process /system/bin Sens 20
 recent events.
 
 [overlay]: ../aosp/device-nspanel/overlays/frameworks_res/res/values/config.xml
+[webview-overlay]: ../aosp/device-nspanel/overlays/frameworks_res/res/xml/config_webview_packages.xml

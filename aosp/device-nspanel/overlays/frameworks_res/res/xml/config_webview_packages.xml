@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The packages that Android accepts as its WebView. AOSP's is in the system
+     image, signed with AOSP's test key, so no published APK updates it.
+     Google's can be installed next to it, and chosen in the developer
+     options (WebView implementation). AOSP's has to stay the first that is
+     available by default: it is the one Android falls back to when the
+     chosen one is not installed, and it tries no other. -->
+<webviewproviders>
+    <webviewprovider
+        description="Android WebView"
+        packageName="com.android.webview"
+        availableByDefault="true" />
+    <webviewprovider
+        description="Google WebView"
+        packageName="com.google.android.webview" />
+</webviewproviders>
