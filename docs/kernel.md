@@ -49,7 +49,7 @@ podman run --rm -v "$PWD":/work -v /path/to/backup:/backup:ro \
 The output is in `kernel/out`: the kernel (`Image`), the device tree
 (`rk-kernel-aosp.dtb`), its configuration and `resource_tool`. The first
 build, with the downloads, takes about 5 minutes on 20 threads, and the
-sources take 2 GB; later builds only compile what changed. Set `JOBS` to use
+sources take 2 GiB; later builds only compile what changed. Set `JOBS` to use
 fewer threads.
 
 ## Device tree

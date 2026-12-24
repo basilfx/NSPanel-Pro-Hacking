@@ -17,7 +17,7 @@ afterwards with the kernel (see [kernel.md](kernel.md)).
 ## Building
 
 The build runs in a container. Fetching AOSP and the first build take hours,
-and about 300 GB of disk space. From the `aosp` folder:
+and about 260 GiB of disk space. From the `aosp` folder:
 
 ```sh
 podman build -t nspanel-aosp .
